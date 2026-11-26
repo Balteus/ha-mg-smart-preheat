@@ -1,1 +1,140 @@
-# ha-mg-smart-preheat
+# MG Smart Preheat for Home Assistant
+
+A self-contained **Home Assistant Package** and **Sections Dashboard** for intelligent, weather-aware preheating and defrosting of MG electric vehicles via the [`mg_saic`](https://github.com/SAIC-iSmart-API/saic-python-client-ng) / SAIC iSmart Home Assistant integration.
+
+Designed to work out of the box with **only a single placeholder (`YOUR_MG_PREFIX`)**—all local weather sensors and mobile notifications are configured directly in the Home Assistant UI without editing YAML.
+
+---
+
+## Key Features
+
+* **Connection Resilience & Safety Checks**
+  * Automatically reloads the `mg_saic` integration if vehicle entities are `unavailable` or `unknown`, then triggers a fresh vehicle data update before starting.
+  * Aborts safely if the vehicle is **unlocked**, HV battery **SoC is below 20%**, or **12V battery voltage is below 11.8 V**.
+* **Flexible Weather Source (3-Tier Fallback)**
+  * Uses optional local outdoor temperature & humidity sensors (e.g., Shelly H&T, Zigbee, Netatmo) for accurate microclimate readings at your parking spot.
+  * Automatically falls back to your Home Assistant weather entity (`weather.forecast_home` by default) and finally to the vehicle's exterior temperature sensor—no extra hardware required.
+* **9-Hour Frost Monitoring & Automatic 2-Cycle Defrost**
+  * Tracks frost/rime risk over a rolling 9-hour window (`history_stats`).
+  * Automatically switches between standard cabin boost, front/rear window defrost, and a **two-cycle defrost** during heavy or prolonged humid frost.
+* **Dynamic Departure Timer & Safe Time Adjustments**
+  * Calculates heating lead time dynamically: starts **10 minutes** (1 cycle) or **22 minutes** (2 cycles) before your planned departure.
+  * Dashboard quick buttons (`-10 min`, `-1`, `+1`, `+10 min`, `Now (+10)`) enforce a safe minimum buffer (`lead time + 2 min`) to prevent accidental immediate starts.
+* **27 °C Boost & Adaptive Comfort Temperature**
+  * Preheats at 27 °C maximum output and automatically resets the target temperature to a calculated driving comfort temperature once finished—or immediately when the car is unlocked.
+  * Comfort temperature adapts automatically based on the outdoor temperature difference since your last trip.
+* **Reliable Stop Script & Grouped Push Notifications**
+  * Cancels active timers, halts running preheat scripts, and shuts down HVAC plus front/rear defrost sequentially with fallback handling.
+  * Optional mobile push notifications update a single grouped notification (`tag: mg_smart_preheat`) through stages `(1/3)`, `(2/3)`, and `(3/3)`.
+
+---
+
+## Frost & Preheating Logic
+
+The package evaluates frost conditions continuously using `sensor.mg_preheat_outdoor_temp` and `sensor.mg_preheat_outdoor_humidity`. When starting, it uses `cold_temp = min(car_temp, local_temp)` so neither a warm garage/sun-exposed sensor nor a stale car reading underestimates the cold.
+
+### Frost Risk Detection (`binary_sensor.mg_preheat_frost_risk`)
+* Active when **`temp < 0.5 °C`** OR **`(temp < 2.5 °C AND humidity > 82 %)`**
+* `sensor.mg_preheat_frost_duration` records total `on` hours over the last **9 hours**.
+
+### Preheating Modes
+
+| Mode | Trigger Condition | Lead Time | Actions |
+| :--- | :--- | :--- | :--- |
+| **🔥 Standard Boost** *(1 Cycle)* | No frost condition met | **10 min** | 27 °C + Air Conditioning |
+| **❄️ Defrost** *(1 Cycle)* | `cold_temp < -0.5 °C` **OR** (`frost_duration > 0.75 h` AND `cold_temp < 4.0 °C`) | **10 min** | 27 °C + Front & Rear Defrost |
+| **❄️ Heavy Frost** *(2 Cycles)* | `cold_temp <= -2.0 °C` **OR** (`cold_temp <= 0.5 °C` AND `frost_duration >= 4.0 h` AND `humidity >= 85 %`) | **22 min** | Two consecutive 27 °C Front & Rear Defrost cycles (25 s pause between cycles) |
+
+### Adaptive Driving Temperature
+15 seconds after the vehicle powers off, the current outdoor temperature is saved in `input_number.mg_preheat_last_trip_temp`. During the next preheat, the post-boost target temperature is calculated as:
+
+```text
+comfort_temp = clamp(round_to_0.5(last_temp + (last_trip_temp - car_temp) * 0.3), 20.0, 25.5)
+```
+
+*(If `last_temp` was still stuck at a boost value ≥ 26 °C, it defaults to `22.5 °C` as the baseline.)*
+
+---
+
+## Prerequisites
+
+* **Home Assistant** (2024.10+ recommended for Sections dashboard & modern action syntax)
+* **MG SAIC Integration (`mg_saic`)** installed and configured (typically via HACS)
+* A working weather integration (Home Assistant's built-in `weather.forecast_home` works automatically) and/or local outdoor temperature & humidity sensors
+
+---
+
+## Installation
+
+### 1. Find Your MG Entity Prefix
+In Home Assistant, go to **Developer Tools → States** and search for `_air_conditioning`.  
+Example: If your entity is `switch.mg_mg4_ev_urban_air_conditioning`, your prefix is:
+
+```text
+mg_mg4_ev_urban
+```
+
+### 2. Enable Home Assistant Packages
+Add the `packages` line under `homeassistant:` in your `/config/configuration.yaml` (if `homeassistant:` already exists, add `packages:` inside the existing block):
+
+```yaml
+homeassistant:
+  packages: !include_dir_named packages
+```
+
+Create the folder `/config/packages/` if it does not exist yet.
+
+### 3. Install the Package
+1. Download `packages/mg_smart_preheat.yaml` from this repository.
+2. Replace every occurrence of **`YOUR_MG_PREFIX`** with your actual prefix (e.g. `mg_mg4_ev_urban`).
+3. Copy the file to `/config/packages/mg_smart_preheat.yaml`.
+4. Go to **Developer Tools → YAML → Check Configuration** and **Restart Home Assistant**.
+
+### 4. Add the Dashboard
+1. Download `dashboards/mg_smart_preheat_dashboard.yaml` and replace every occurrence of **`YOUR_MG_PREFIX`** with your prefix.
+2. In Home Assistant, go to **Settings → Dashboards → Add Dashboard → New dashboard from scratch** (e.g. *MG Smart Preheat*).
+3. Open the new dashboard, click the **Edit (pencil) icon → `⋮` → Raw configuration editor**.
+4. Replace the default contents with your updated dashboard YAML and click **Save**.
+
+---
+
+## Configuration (UI Only – Optional)
+
+Scroll to the **⚙️ Configuration (Optional)** card at the bottom of the dashboard. All fields persist across restarts:
+
+| Helper Entity | Description | Example / Default |
+| :--- | :--- | :--- |
+| `input_text.mg_preheat_temp_sensor` | Custom outdoor temperature sensor (Priority 1) | `sensor.outdoor_temp` *(empty = fallback)* |
+| `input_text.mg_preheat_humidity_sensor` | Custom outdoor humidity sensor (Priority 1) | `sensor.outdoor_humidity` *(empty = fallback)* |
+| `input_text.mg_preheat_weather_entity` | Weather entity used as fallback (Priority 2) | `weather.forecast_home` *(default if empty)* |
+| `input_text.mg_preheat_notify_service` | Notification action for status & error alerts | `notify.mobile_app_my_phone` *(empty = disabled)* |
+
+> **Tip:** If you only own a local temperature sensor without humidity, enter only the temperature sensor—humidity will still be pulled automatically from your weather entity.
+
+---
+
+## Repository Structure
+
+```text
+ha-mg-smart-preheat/
+├── packages/
+│   └── mg_smart_preheat.yaml            # Helpers, sensor adapters, frost stats, scripts & automations
+├── dashboards/
+│   └── mg_smart_preheat_dashboard.yaml  # Ready-to-use Sections dashboard (mobile & desktop)
+├── LICENSE
+└── README.md
+```
+
+---
+
+## Troubleshooting
+
+* **Frost Duration shows `0 h` right after installation:** Normal behavior. `sensor.mg_preheat_frost_duration` builds its 9-hour rolling history from the time the package is first loaded.
+* **HVAC stays ON after pressing Stop:** SAIC enforces a rate limit (typically 3 consecutive remote HVAC commands within a short window). The stop script detects this and warns you in the status field and push notification.
+* **Integration entities not matching:** Verify that your `mg_saic` integration exposes `_air_conditioning`, `_front_defrost`, `_rear_window_defrost`, `_hvac_status`, `_climate`, `_climate_target_temperature`, `_lock`, `_state_of_charge`, `_ancillary_battery_voltage`, `_exterior_temperature`, `_data_refresh`, `_update_vehicle_data`, and `_last_powered_off` under the same prefix.
+
+---
+
+## License
+
+This project is licensed under the **MIT License** – see the [LICENSE](LICENSE) file for details.
