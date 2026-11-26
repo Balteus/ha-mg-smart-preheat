@@ -29,6 +29,17 @@ Designed to work out of the box with **only a single placeholder (`YOUR_MG_PREFI
 
 ---
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/dashboard1_main.png" alt="MG Preheat Dashboard Main" width="420" valign="top">
+  <img src="docs/dashboard2_status.png" alt="Status Card" width="420" valign="top">
+  <img src="docs/dashboard3_graph.png" alt="Graph" width="420" valign="top">
+  <img src="docs/dashboard4_config.png" alt="Configuration" width="420" valign="top">
+</p>
+
+---
+
 ## Frost & Preheating Logic
 
 The package evaluates frost conditions continuously using `sensor.mg_preheat_outdoor_temp` and `sensor.mg_preheat_outdoor_humidity`. When starting, it uses `cold_temp = min(car_temp, local_temp)` so neither a warm garage/sun-exposed sensor nor a stale car reading underestimates the cold.
@@ -177,8 +188,11 @@ ha-mg-smart-preheat/
 ├── dashboards/
 │   └── mg_smart_preheat_dashboard.yaml  # Ready-to-use Sections dashboard (mobile & desktop)
 ├── scripts/
-│   ├── deploy.ps1                       # Automated Windows deploy script (replaces YOUR_MG_PREFIX & copies dashboard)
+│   ├── deploy.ps1                       # Automated Windows deploy script (replaces YOUR_MG_PREFIX & 
+copies dashboard)
 │   └── deploy.sh                        # Automated Linux/macOS deploy script
+├── docs/
+│   └── dashboard.png                    # Dashboard screenshots for README
 ├── deploy.env.example                   # Template for local prefix & Home Assistant Samba path
 ├── LICENSE
 └── README.md
