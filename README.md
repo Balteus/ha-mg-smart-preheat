@@ -1,0 +1,1 @@
+# ha-mg-smart-preheat
