@@ -19,7 +19,7 @@ Designed to work out of the box with **only a single placeholder (`YOUR_MG_PREFI
   * For heavy frost, runs front defrost first, then starts normal cabin heating at 27 °C. This uses two remote commands; the second starts cabin heating rather than repeating defrost.
 * **Dynamic Departure Timer & Safe Time Adjustments**
   * Calculates heating lead time dynamically: starts **10 minutes** (1 cycle) or **22 minutes** (2 cycles: 20 minutes heating plus a 2-minute buffer) before your planned departure.
-  * Dashboard quick buttons (`-10 min`, `-1`, `+1`, `+10 min`, `Now`) adjust departure time; `Now` uses the current cycle lead time. A 20-second settle period after a timer or departure-time change prevents premature starts.
+  * Dashboard quick buttons (`-10 min`, `-1`, `+1`, `+10 min`, `Now`) adjust departure time; `Now` uses the current cycle lead time. Decreases are bounded so the calculated heating start cannot move earlier than the current time. A 20-second settle period after a timer or departure-time change prevents premature starts.
 * **Cabin-Temperature-Based Heating & Adaptive Comfort Temperature**
   * A single-cycle preheat uses 30 °C when the interior is at or below 5 °C, 27 °C when it is above 5 °C and up to 15 °C, and 24 °C above 15 °C. If the interior sensor is unavailable, it uses 27 °C. Targets are capped at the number entity's supported maximum.
   * With two cycles, front defrost runs first; the second cycle uses normal cabin heating at 27 °C. The vehicle's last saved airflow direction is used because the integration does not expose vent-direction controls.

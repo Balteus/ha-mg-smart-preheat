@@ -674,7 +674,7 @@ script:
           two_cycles: >-
             {{ (cold_temp | float <= -2.0) or (cold_temp | float <= 0.5 and f | float >= 4.0 and h | float >= 85) }}
           lead_time: "{{ 22 if two_cycles else 10 }}"
-          min_buffer: 0
+          min_lead_time: "{{ lead_time | int }}"
           now_offset: "{{ lead_time | int }}"
           old_str: "{{ states('input_datetime.mg_preheat_departure_time') }}"
           old_min: >-
@@ -687,19 +687,19 @@ script:
           new_min: >-
             {% set n = now_min | int %}
             {% set a = old_min | int %}
-            {% set mp = min_buffer | int %}
+            {% set min_lead = min_lead_time | int %}
             {% set no = now_offset | int %}
             {% if delta == 888 %}
               {{ (n + no) % 1440 }}
             {% else %}
               {% set current_diff = (a - n) % 1440 %}
               {% set target_diff = current_diff + delta %}
-              {% if delta < 0 and target_diff < mp %}
-                {{ (n + mp) % 1440 }}
+              {% if delta < 0 and target_diff < min_lead %}
+                {{ (n + min_lead) % 1440 }}
               {% else %}
                 {% set candidate_diff = target_diff % 1440 %}
-                {% if candidate_diff < mp %}
-                  {{ (n + mp) % 1440 }}
+                {% if candidate_diff < min_lead %}
+                  {{ (n + min_lead) % 1440 }}
                 {% else %}
                   {{ (n + candidate_diff) % 1440 }}
                 {% endif %}
