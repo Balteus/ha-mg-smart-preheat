@@ -14,14 +14,16 @@ Designed to work out of the box with **only a single placeholder (`YOUR_MG_PREFI
 * **Flexible Weather Source (3-Tier Fallback)**
   * Uses optional local outdoor temperature & humidity sensors (e.g., Shelly H&T, Zigbee, Netatmo) for accurate microclimate readings at your parking spot.
   * Automatically falls back to your Home Assistant weather entity (`weather.forecast_home` by default) and finally to the vehicle's exterior temperature sensor—no extra hardware required.
-* **9-Hour Frost Monitoring & Automatic 2-Cycle Defrost**
+* **9-Hour Frost Monitoring & Two-Stage Preheating**
   * Tracks frost/rime risk over a rolling 9-hour window (`history_stats`).
-  * Automatically switches between standard cabin boost, front/rear window defrost, and a **two-cycle defrost** during heavy or prolonged humid frost.
+  * For heavy frost, runs front defrost first, then starts normal cabin heating at 27 °C. This uses two remote commands; the second starts cabin heating rather than repeating defrost.
 * **Dynamic Departure Timer & Safe Time Adjustments**
   * Calculates heating lead time dynamically: starts **10 minutes** (1 cycle) or **22 minutes** (2 cycles: 20 minutes heating plus a 2-minute buffer) before your planned departure.
   * Dashboard quick buttons (`-10 min`, `-1`, `+1`, `+10 min`, `Now`) adjust departure time; `Now` uses the current cycle lead time. A 20-second settle period after a timer or departure-time change prevents premature starts.
-* **27 °C Boost & Adaptive Comfort Temperature**
-  * Preheats at 27 °C maximum output and automatically resets the target temperature to a calculated driving comfort temperature once finished—or immediately when the car is unlocked.
+* **Cabin-Temperature-Based Heating & Adaptive Comfort Temperature**
+  * A single-cycle preheat uses 30 °C when the interior is at or below 5 °C, 27 °C when it is above 5 °C and up to 15 °C, and 24 °C above 15 °C. If the interior sensor is unavailable, it uses 27 °C. Targets are capped at the number entity's supported maximum.
+  * With two cycles, front defrost runs first; the second cycle uses normal cabin heating at 27 °C. The vehicle's last saved airflow direction is used because the integration does not expose vent-direction controls.
+  * The target resets to a calculated driving comfort temperature once finished—or immediately when the car is unlocked.
   * Comfort temperature adapts automatically based on the outdoor temperature difference since your last trip.
 * **Reliable Stop Script & Grouped Push Notifications**
   * Cancels active timers, halts running preheat scripts, and shuts down HVAC plus front/rear defrost sequentially with fallback handling.
@@ -52,18 +54,19 @@ The package evaluates frost conditions continuously using `sensor.mg_preheat_out
 
 | Mode | Trigger Condition | Lead Time | Actions |
 | :--- | :--- | :--- | :--- |
-| **🔥 Standard Boost** *(1 Cycle)* | No frost condition met | **10 min** | 27 °C + Air Conditioning |
-| **❄️ Defrost** *(1 Cycle)* | `cold_temp < -0.5 °C` **OR** (`frost_duration > 0.75 h` AND `cold_temp < 4.0 °C`) | **10 min** | 27 °C + Front & Rear Defrost |
-| **❄️ Heavy Frost** *(2 Cycles)* | `cold_temp <= -2.0 °C` **OR** (`cold_temp <= 0.5 °C` AND `frost_duration >= 4.0 h` AND `humidity >= 85 %`) | **20 min heating** *(22 min lead including buffer)* | Two consecutive 27 °C Front & Rear Defrost cycles (25 s pause between cycles) |
+| **🔥 Cabin Preheat** *(1 Cycle)* | Heavy-frost threshold not met | **10 min** | Normal cabin heating at a target selected from the interior temperature; use the vehicle's saved windscreen/footwell airflow setting |
+| **❄️ Heavy Frost** *(2 Cycles)* | `cold_temp <= -2.0 °C` **OR** (`cold_temp <= 0.5 °C` AND `frost_duration >= 4.0 h` AND `humidity >= 85 %`) | **20 min heating** *(22 min lead including buffer)* | Front defrost first, then normal cabin heating at 27 °C |
+
+The integration's front-defrost command uses its own fixed defrost setting and ignores the numeric target. Changing the number entity itself sends no remote command; the following HVAC action sends the command using the selected target. A normal heating start does not let Home Assistant choose the air outlets, so configure the desired windscreen/footwell distribution in the vehicle.
 
 ### Adaptive Driving Temperature
-15 seconds after the vehicle powers off, the current outdoor temperature is saved in `input_number.mg_preheat_last_trip_temp`. During the next preheat, the post-boost target temperature is calculated as:
+15 seconds after the vehicle powers off, the current outdoor temperature is saved in `input_number.mg_preheat_last_trip_temp`. During the next preheat, the post-preheat target temperature is calculated as:
 
 ```text
 comfort_temp = clamp(round_to_0.5(last_temp + (last_trip_temp - car_temp) * 0.3), 20.0, 25.5)
 ```
 
-*(If `last_temp` was still stuck at a boost value ≥ 26 °C, it defaults to `22.5 °C` as the baseline.)*
+*(If `last_temp` was still stuck at a heating target ≥ 26 °C, it defaults to `22.5 °C` as the baseline.)*
 
 ---
 

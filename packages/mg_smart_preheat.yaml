@@ -219,13 +219,20 @@ script:
           v12: "{{ states('sensor.YOUR_MG_PREFIX_ancillary_battery_voltage') | float(12.5) | round(1) }}"
           lock_state: "{{ states('lock.YOUR_MG_PREFIX_lock') }}"
           ac_state: "{{ states('switch.YOUR_MG_PREFIX_air_conditioning') }}"
+          single_cycle_temp: >-
+            {% set raw = states('sensor.YOUR_MG_PREFIX_interior_temperature') %}
+            {% if is_number(raw) %}
+              {% set cabin = raw | float %}
+              {% set target = 30 if cabin <= 5 else 27 if cabin <= 15 else 24 %}
+            {% else %}
+              {% set target = 27 %}
+            {% endif %}
+            {{ [target, state_attr('number.YOUR_MG_PREFIX_climate_target_temperature', 'max') | float(target)] | min }}
+          second_cycle_temp: >-
+            {{ [27, state_attr('number.YOUR_MG_PREFIX_climate_target_temperature', 'max') | float(27)] | min }}
           two_cycles: >-
             {{ (cold_temp | float <= -2.0) or
                (cold_temp | float <= 0.5 and frost_duration | float >= 4.0 and outdoor_humidity | float >= 85) }}
-          defrost: >-
-            {{ two_cycles or
-               (frost_duration | float > 0.75 and cold_temp | float < 4.0) or
-               (cold_temp | float < -0.5) }}
           comfort_temp: >-
             {% set delta = last_trip_temp - car_temp %}
             {% set raw = last_temp + (delta * 0.3) %}
@@ -324,31 +331,24 @@ script:
             Waking vehicle ({{ '2 cycles planned' if two_cycles else '1 cycle planned' }},
             outdoor: {{ cold_temp }} °C, driving target: {{ comfort_temp }} °C)…
 
-      # Phase 2/3: Cycle 1 (Defrost or Standard Boost)
-      - action: number.set_value
-        continue_on_error: true
-        target:
-          entity_id: number.YOUR_MG_PREFIX_climate_target_temperature
-        data:
-          value: 27
-      - delay:
-          seconds: 2
-
+      # Phase 2/3: Cycle 1
       - if:
           - condition: template
-            value_template: "{{ defrost }}"
+            value_template: "{{ two_cycles }}"
         then:
           - action: switch.turn_on
             continue_on_error: true
             target:
               entity_id: switch.YOUR_MG_PREFIX_front_defrost
-          - delay:
-              seconds: 4
-          - action: switch.turn_on
+        else:
+          - action: number.set_value
             continue_on_error: true
             target:
-              entity_id: switch.YOUR_MG_PREFIX_rear_window_defrost
-        else:
+              entity_id: number.YOUR_MG_PREFIX_climate_target_temperature
+            data:
+              value: "{{ single_cycle_temp }}"
+          - delay:
+              seconds: 2
           - action: switch.turn_on
             continue_on_error: true
             target:
@@ -371,25 +371,21 @@ script:
             data:
               value: >-
                 {% if two_cycles %}
-                  ❄️ (2/3) Cycle 1/2: Defrost 27 °C ({{ cold_temp }} °C) – then {{ comfort_temp }} °C.
-                {% elif defrost %}
-                  ❄️ (2/3) Defrost 27 °C active ({{ cold_temp }} °C) – then {{ comfort_temp }} °C.
+                  ❄️ (2/3) Cycle 1/2: Front defrost active – cabin heating at {{ second_cycle_temp }} °C follows.
                 {% else %}
-                  🔥 (2/3) Boost 27 °C active ({{ cold_temp }} °C) – then {{ comfort_temp }} °C.
+                  🔥 (2/3) Cabin heating at {{ single_cycle_temp }} °C active ({{ cold_temp }} °C outside).
                 {% endif %}
           - action: script.mg_preheat_notify
             continue_on_error: true
             data:
               title: >-
                 {{ 'MG Defrost Cycle 1/2 (2/3)' if two_cycles else
-                   ('MG Defrost Active (2/3)' if defrost else 'MG Preheat Active (2/3)') }}
+                   'MG Preheat Active (2/3)' }}
               message: >-
                 {% if two_cycles %}
-                  Front/rear defrost + 27 °C boost (cycle 1 of 2) running at {{ cold_temp }} °C.
-                {% elif defrost %}
-                  Front/rear defrost + 27 °C boost running at {{ cold_temp }} °C. Target after boost: {{ comfort_temp }} °C.
+                  Front defrost cycle 1/2 is running. Cabin heating at {{ second_cycle_temp }} °C will follow.
                 {% else %}
-                  27 °C boost running at {{ cold_temp }} °C. Target after boost: {{ comfort_temp }} °C.
+                  Cabin heating at {{ single_cycle_temp }} °C is running. Driving target after preheat: {{ comfort_temp }} °C.
                 {% endif %}
         else:
           - action: input_text.set_value
@@ -440,19 +436,13 @@ script:
                     target:
                       entity_id: number.YOUR_MG_PREFIX_climate_target_temperature
                     data:
-                      value: 27
+                      value: "{{ second_cycle_temp }}"
                   - delay:
                       seconds: 2
                   - action: switch.turn_on
                     continue_on_error: true
                     target:
-                      entity_id: switch.YOUR_MG_PREFIX_front_defrost
-                  - delay:
-                      seconds: 4
-                  - action: switch.turn_on
-                    continue_on_error: true
-                    target:
-                      entity_id: switch.YOUR_MG_PREFIX_rear_window_defrost
+                      entity_id: switch.YOUR_MG_PREFIX_air_conditioning
 
                   - wait_template: "{{ is_state('binary_sensor.YOUR_MG_PREFIX_hvac_status', 'on') }}"
                     timeout:
@@ -470,13 +460,13 @@ script:
                           entity_id: input_text.mg_preheat_status
                         data:
                           value: >-
-                            ❄️ (2/3) Cycle 2/2: Defrost 27 °C active – then {{ comfort_temp }} °C.
+                            🔥 (2/3) Cycle 2/2: Cabin heating at {{ second_cycle_temp }} °C active – then {{ comfort_temp }} °C.
                       - action: script.mg_preheat_notify
                         continue_on_error: true
                         data:
-                          title: "MG Defrost Cycle 2/2 (2/3)"
+                          title: "MG Cabin Heating Cycle 2/2 (2/3)"
                           message: >-
-                            Second 27 °C defrost cycle active. Target will reset to {{ comfort_temp }} °C afterwards.
+                            Cabin heating at {{ second_cycle_temp }} °C started after front defrost. Target will reset to {{ comfort_temp }} °C afterwards.
                     else:
                       - action: input_text.set_value
                         continue_on_error: true
@@ -491,7 +481,7 @@ script:
                           message: "Cycle 1 completed, but Cycle 2 did not respond within 50 s."
                           notification_icon: mdi:alert-circle
 
-      # Phase 3/3: Wait for Boost Completion & Set Comfort Temperature
+      # Phase 3/3: Wait for Heating Completion & Set Comfort Temperature
       - if:
           - condition: template
             value_template: >-
