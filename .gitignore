@@ -1,2 +1,3 @@
+deploy.env
 deploy_local.ps1
 build/

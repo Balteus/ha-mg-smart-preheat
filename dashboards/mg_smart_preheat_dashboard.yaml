@@ -1,6 +1,6 @@
 views:
   - type: sections
-    title: MG Smart Preheat
+    title: MG Preheat
     icon: mdi:car-electric
     sections:
       - type: grid

@@ -113,6 +113,61 @@ Scroll to the **⚙️ Configuration (Optional)** card at the bottom of the dash
 
 ---
 
+## Automated Updates via Git & Samba (Optional)
+
+If you want to pull future updates without manually replacing `YOUR_MG_PREFIX` every time—and without causing Git merge conflicts—keep the source files untouched and store your personal prefix in an ignored local `deploy.env` file.
+
+### Prerequisites
+* **Git** installed on your workstation
+* **Home Assistant Samba share** add-on/app enabled (so `\\homeassistant\config` or a mounted network path is reachable), or leave the target path empty to generate ready-to-copy files in `./build`
+
+### One-Time Setup
+
+1. Clone the repository and create your local config file from the template:
+   ```powershell
+   git clone [https://github.com/Balteus/ha-mg-smart-preheat.git](https://github.com/Balteus/ha-mg-smart-preheat.git)
+   cd ha-mg-smart-preheat
+   copy deploy.env.example deploy.env
+   ```
+   *(Linux/macOS: use `cp deploy.env.example deploy.env`)*
+
+2. Open `deploy.env` and set your vehicle prefix and target path (`deploy.env` is listed in `.gitignore` and stays strictly local):
+   ```env
+   MG_PREFIX=mg_mg4_ev_urban
+   HA_PACKAGES_DIR=\\homeassistant\config\packages
+   ```
+
+3. *(Windows only – if your Samba user differs from your Windows login)* Store the Home Assistant Samba credentials once so the script runs unattended:
+   ```powershell
+   cmdkey /add:homeassistant /user:WORKGROUP\YOUR_SAMBA_USER /pass
+   ```
+
+### Updating to the Latest Version
+
+Whenever a new update is released, run two commands—no source files need to be edited:
+
+**Windows (PowerShell):**
+```powershell
+git pull
+.\scripts\deploy.ps1
+```
+* Writes the personalized `mg_smart_preheat.yaml` directly to your Home Assistant `packages` folder (UTF-8 without BOM).
+* Copies the personalized Dashboard YAML straight to your clipboard.
+
+**Linux / macOS:**
+```bash
+git pull
+chmod +x scripts/deploy.sh   # needed once
+./scripts/deploy.sh
+```
+* Writes the personalized package to `HA_PACKAGES_DIR` and saves the rendered dashboard to `build/mg_smart_preheat_dashboard.yaml`.
+
+### Apply Changes in Home Assistant
+1. Go to **Developer Tools → YAML → Check Configuration** and reload/restart Home Assistant.
+2. Only if the dashboard changed: open your dashboard → **Edit → `⋮` → Raw configuration editor**, paste (`Ctrl + V`), and click **Save**.
+
+---
+
 ## Repository Structure
 
 ```text
@@ -121,8 +176,13 @@ ha-mg-smart-preheat/
 │   └── mg_smart_preheat.yaml            # Helpers, sensor adapters, frost stats, scripts & automations
 ├── dashboards/
 │   └── mg_smart_preheat_dashboard.yaml  # Ready-to-use Sections dashboard (mobile & desktop)
+├── scripts/
+│   ├── deploy.ps1                       # Automated Windows deploy script (replaces YOUR_MG_PREFIX & copies dashboard)
+│   └── deploy.sh                        # Automated Linux/macOS deploy script
+├── deploy.env.example                   # Template for local prefix & Home Assistant Samba path
 ├── LICENSE
 └── README.md
+
 ```
 
 ---
