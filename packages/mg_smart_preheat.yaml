@@ -668,20 +668,24 @@ script:
     max: 10
     fields:
       minutes_delta:
-        description: Minutes to add/subtract (888 = Now + 10 min until heat start)
+        description: Minutes to add/subtract (888 = set departure to the current preheat lead time)
         example: 10
     sequence:
       - variables:
           delta: "{{ minutes_delta | default(0) | int }}"
           now_min: "{{ now().hour * 60 + now().minute }}"
-          t: "{{ states('sensor.mg_preheat_outdoor_temp') | float(5.0) }}"
+          local_temp: "{{ states('sensor.mg_preheat_outdoor_temp') | float(5.0) }}"
+          car_temp: >-
+            {{ states('sensor.YOUR_MG_PREFIX_exterior_temperature') |
+               float(local_temp) }}
+          cold_temp: "{{ [local_temp | float, car_temp | float] | min }}"
           f: "{{ states('sensor.mg_preheat_frost_duration') | float(0) }}"
           h: "{{ states('sensor.mg_preheat_outdoor_humidity') | float(0) }}"
           two_cycles: >-
-            {{ (t | float <= -2.0) or (t | float <= 0.5 and f | float >= 4.0 and h | float >= 85) }}
+            {{ (cold_temp | float <= -2.0) or (cold_temp | float <= 0.5 and f | float >= 4.0 and h | float >= 85) }}
           lead_time: "{{ 22 if two_cycles else 10 }}"
-          min_buffer: "{{ (lead_time | int) + 2 }}"
-          now_offset: "{{ (lead_time | int) + 10 }}"
+          min_buffer: 0
+          now_offset: "{{ lead_time | int }}"
           old_str: "{{ states('input_datetime.mg_preheat_departure_time') }}"
           old_min: >-
             {% if old_str not in ['unavailable', 'unknown', '', 'none'] and ':' in old_str %}
@@ -724,11 +728,20 @@ script:
 automation:
   - id: mg_preheat_departure_timer
     alias: "MG Preheat: Departure Timer"
-    description: "Starts preheating dynamically 10 min (1 cycle) or 22 min (2 cycles) before departure."
+    description: "Starts preheating 10 min (1 cycle) or 22 min (2 cycles) before departure, after a 20-second settle period for timer or departure-time changes."
     mode: single
     triggers:
       - trigger: time_pattern
         minutes: "/1"
+      - trigger: state
+        entity_id: input_datetime.mg_preheat_departure_time
+        for:
+          seconds: 20
+      - trigger: state
+        entity_id: input_boolean.mg_preheat_timer_active
+        to: "on"
+        for:
+          seconds: 20
     conditions:
       - condition: state
         entity_id: input_boolean.mg_preheat_timer_active
@@ -736,6 +749,12 @@ automation:
       - condition: state
         entity_id: script.mg_preheat_start
         state: "off"
+      - condition: template
+        value_template: >-
+          {{ as_timestamp(now()) -
+             as_timestamp(states.input_datetime.mg_preheat_departure_time.last_changed) >= 20 and
+             as_timestamp(now()) -
+             as_timestamp(states.input_boolean.mg_preheat_timer_active.last_changed) >= 20 }}
       - condition: template
         value_template: >-
           {% set dep = states('input_datetime.mg_preheat_departure_time') %}
@@ -746,12 +765,21 @@ automation:
             {% set dep_min = p[0] | int * 60 + p[1] | int %}
             {% set now_min = now().hour * 60 + now().minute %}
             {% set rest = (dep_min - now_min) % 1440 %}
-            {% set t = states('sensor.mg_preheat_outdoor_temp') | float(5.0) %}
+            {% set local_temp = states('sensor.mg_preheat_outdoor_temp') | float(5.0) %}
+            {% set car_temp = states('sensor.YOUR_MG_PREFIX_exterior_temperature') | float(local_temp) %}
+            {% set cold_temp = [local_temp, car_temp] | min %}
             {% set f = states('sensor.mg_preheat_frost_duration') | float(0) %}
             {% set h = states('sensor.mg_preheat_outdoor_humidity') | float(0) %}
-            {% set two_cycles = (t <= -2.0) or (t <= 0.5 and f >= 4.0 and h >= 85) %}
+            {% set two_cycles = (cold_temp <= -2.0) or (cold_temp <= 0.5 and f >= 4.0 and h >= 85) %}
             {% set lead_time = 22 if two_cycles else 10 %}
-            {{ 1 <= rest <= lead_time }}
+            {% set now_ts = as_timestamp(now()) %}
+            {% set dep_changed = states.input_datetime.mg_preheat_departure_time.last_changed %}
+            {% set timer_changed = states.input_boolean.mg_preheat_timer_active.last_changed %}
+            {% set dep_set_to_now = dep_min == dep_changed.hour * 60 + dep_changed.minute and
+               now_ts - as_timestamp(dep_changed) <= 60 %}
+            {% set timer_armed_at_departure = dep_min == timer_changed.hour * 60 + timer_changed.minute and
+               now_ts - as_timestamp(timer_changed) <= 60 %}
+            {{ 1 <= rest <= lead_time or dep_set_to_now or timer_armed_at_departure }}
           {% endif %}
     actions:
       - action: input_boolean.turn_off

@@ -18,8 +18,8 @@ Designed to work out of the box with **only a single placeholder (`YOUR_MG_PREFI
   * Tracks frost/rime risk over a rolling 9-hour window (`history_stats`).
   * Automatically switches between standard cabin boost, front/rear window defrost, and a **two-cycle defrost** during heavy or prolonged humid frost.
 * **Dynamic Departure Timer & Safe Time Adjustments**
-  * Calculates heating lead time dynamically: starts **10 minutes** (1 cycle) or **22 minutes** (2 cycles) before your planned departure.
-  * Dashboard quick buttons (`-10 min`, `-1`, `+1`, `+10 min`, `Now (+10)`) enforce a safe minimum buffer (`lead time + 2 min`) to prevent accidental immediate starts.
+  * Calculates heating lead time dynamically: starts **10 minutes** (1 cycle) or **22 minutes** (2 cycles: 20 minutes heating plus a 2-minute buffer) before your planned departure.
+  * Dashboard quick buttons (`-10 min`, `-1`, `+1`, `+10 min`, `Now`) adjust departure time; `Now` uses the current cycle lead time. A 20-second settle period after a timer or departure-time change prevents premature starts.
 * **27 °C Boost & Adaptive Comfort Temperature**
   * Preheats at 27 °C maximum output and automatically resets the target temperature to a calculated driving comfort temperature once finished—or immediately when the car is unlocked.
   * Comfort temperature adapts automatically based on the outdoor temperature difference since your last trip.
@@ -54,7 +54,7 @@ The package evaluates frost conditions continuously using `sensor.mg_preheat_out
 | :--- | :--- | :--- | :--- |
 | **🔥 Standard Boost** *(1 Cycle)* | No frost condition met | **10 min** | 27 °C + Air Conditioning |
 | **❄️ Defrost** *(1 Cycle)* | `cold_temp < -0.5 °C` **OR** (`frost_duration > 0.75 h` AND `cold_temp < 4.0 °C`) | **10 min** | 27 °C + Front & Rear Defrost |
-| **❄️ Heavy Frost** *(2 Cycles)* | `cold_temp <= -2.0 °C` **OR** (`cold_temp <= 0.5 °C` AND `frost_duration >= 4.0 h` AND `humidity >= 85 %`) | **22 min** | Two consecutive 27 °C Front & Rear Defrost cycles (25 s pause between cycles) |
+| **❄️ Heavy Frost** *(2 Cycles)* | `cold_temp <= -2.0 °C` **OR** (`cold_temp <= 0.5 °C` AND `frost_duration >= 4.0 h` AND `humidity >= 85 %`) | **20 min heating** *(22 min lead including buffer)* | Two consecutive 27 °C Front & Rear Defrost cycles (25 s pause between cycles) |
 
 ### Adaptive Driving Temperature
 15 seconds after the vehicle powers off, the current outdoor temperature is saved in `input_number.mg_preheat_last_trip_temp`. During the next preheat, the post-boost target temperature is calculated as:
@@ -205,7 +205,7 @@ copies dashboard)
 
 * **Frost Duration shows `0 h` right after installation:** Normal behavior. `sensor.mg_preheat_frost_duration` builds its 9-hour rolling history from the time the package is first loaded.
 * **HVAC stays ON after pressing Stop:** SAIC enforces a rate limit (typically 3 consecutive remote HVAC commands within a short window). The stop script detects this and warns you in the status field and push notification.
-* **Integration entities not matching:** Verify that your `mg_saic` integration exposes `_air_conditioning`, `_front_defrost`, `_rear_window_defrost`, `_hvac_status`, `_climate`, `_climate_target_temperature`, `_lock`, `_state_of_charge`, `_ancillary_battery_voltage`, `_exterior_temperature`, `_data_refresh`, `_update_vehicle_data`, and `_last_powered_off` under the same prefix.
+* **Integration entities not matching:** Verify that your `mg_saic` integration exposes `_air_conditioning`, `_front_defrost`, `_rear_window_defrost`, `_hvac_status`, `_climate`, `_climate_target_temperature`, `_lock`, `_state_of_charge`, `_ancillary_battery_voltage`, `_exterior_temperature`, `_interior_temperature`, `_data_refresh`, `_update_vehicle_data`, and `_last_powered_off` under the same prefix.
 
 ---
 

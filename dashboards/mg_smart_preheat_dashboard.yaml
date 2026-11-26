@@ -54,23 +54,41 @@ views:
               columns: 12
               rows: 1
           - type: markdown
-            content: >
-              {% set dep = states('input_datetime.mg_preheat_departure_time') %}
-              {% set t = states('sensor.mg_preheat_outdoor_temp') | float(5.0) %}
-              {% set f = states('sensor.mg_preheat_frost_duration') | float(0) %}
-              {% set h = states('sensor.mg_preheat_outdoor_humidity') | float(0) %}
-              {% set two_cycles = (t <= -2.0) or (t <= 0.5 and f >= 4.0 and h >= 85) %}
-              {% set lead_time = 22 if two_cycles else 10 %}
-              {% if is_state('input_boolean.mg_preheat_timer_active', 'on') and
-              dep not in ['unavailable', 'unknown', '', 'none'] and ':' in dep %}
-                {% set parts = dep.split(':') %}
-                {% set dep_min = parts[0] | int * 60 + parts[1] | int %}
-                {% set start_min = (dep_min - lead_time) % 1440 %}
-                {% set mode = '❄️ 2 cycles (22 min)' if two_cycles else '🔥 1 cycle (10 min)' %}
-                ⏰ **Scheduled:** Departure {{ parts[0] }}:{{ parts[1] }} *(Heat start {{ '%02d:%02d' | format(start_min // 60, start_min % 60) }} · {{ mode }})*
-              {% else %}
-                💤 Timer is off *(current mode: {{ '❄️ 2 cycles / 22 min' if two_cycles else '🔥 1 cycle / 10 min' }})*
-              {% endif %}
+            content: |
+              {%- set armed_entity = 'input_boolean.mg_preheat_timer_active' -%}
+              {%- set dep_entity = 'input_datetime.mg_preheat_departure_time' -%}
+              {%- set armed = is_state(armed_entity, 'on') -%}
+              {%- set local_t = states('sensor.mg_preheat_outdoor_temp') | float(99) -%}
+              {%- set car_t = states('sensor.YOUR_MG_PREFIX_exterior_temperature') | float(99) -%}
+              {%- set cold_t = [local_t, car_t] | min -%}
+              {%- set hum = states('sensor.mg_preheat_outdoor_humidity') | float(0) -%}
+              {%- set frost_h = states('sensor.mg_preheat_frost_duration') | float(0) -%}
+              {%- set two_cycles = (cold_t <= -2.0) or (cold_t <= 0.5 and frost_h >= 4.0 and hum >= 85) -%}
+              {%- set defrost = (cold_t < -0.5) or (frost_h > 0.75 and cold_t < 4.0) -%}
+              {%- set lead_min = 22 if two_cycles else 10 -%}
+              {%- if two_cycles -%}
+                {%- set mode_txt = '❄️ 2 cycles · 20 min heating' -%}
+              {%- elif defrost -%}
+                {%- set mode_txt = '❄️ 1 cycle · 10 min (Defrost)' -%}
+              {%- else -%}
+                {%- set mode_txt = '🔥 1 cycle · 10 min (Boost)' -%}
+              {%- endif -%}
+              {%- set dep_str = states(dep_entity) | string -%}
+              {%- if dep_str is string and ':' in dep_str -%}
+                {%- set p = dep_str.split(':') -%}
+                {%- set dep_min = p[0] | int(0) * 60 + p[1] | int(0) -%}
+                {%- set start_min = (dep_min - lead_min) % 1440 -%}
+                {%- set start_str = '%02d:%02d' | format(start_min // 60, start_min % 60) -%}
+                {%- set end_str = '%02d:%02d' | format(dep_min // 60, dep_min % 60) -%}
+              {%- else -%}
+                {%- set start_str = '--:--' -%}
+                {%- set end_str = '--:--' -%}
+              {%- endif -%}
+              {%- if armed -%}
+              ⏰ **Scheduled:** Heat **{{ start_str }} → {{ end_str }}**<br>{{ mode_txt }}
+              {%- else -%}
+              💤 **Timer off** · Preview **{{ start_str }} → {{ end_str }}**<br>{{ mode_txt }}
+              {%- endif -%}
             grid_options:
               columns: 12
               rows: 1
@@ -130,7 +148,7 @@ views:
               columns: 3
               rows: 2
           - type: button
-            name: Now (+10)
+            name: Now
             icon: mdi:clock-fast
             tap_action:
               action: call-service
@@ -178,6 +196,15 @@ views:
           - type: tile
             entity: sensor.mg_preheat_outdoor_temp
             name: Outdoor Temp
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: sensor.YOUR_MG_PREFIX_interior_temperature
+            name: Interior Temp
+            grid_options:
+              columns: 6
+              rows: 1
 
           - type: heading
             heading: ❄️ Frost Monitoring
@@ -195,7 +222,7 @@ views:
               columns: 6
               rows: 1
           - type: history-graph
-            title: Frost Monitoring (12h)
+            title: Temperature & Frost Monitoring (12h)
             hours_to_show: 12
             entities:
               - entity: binary_sensor.mg_preheat_frost_risk
@@ -204,6 +231,8 @@ views:
                 name: Frost Duration (9h)
               - entity: sensor.mg_preheat_outdoor_temp
                 name: Outdoor Temp
+              - entity: sensor.YOUR_MG_PREFIX_interior_temperature
+                name: Interior Temp
               - entity: sensor.mg_preheat_outdoor_humidity
                 name: Outdoor Humidity
             grid_options:
