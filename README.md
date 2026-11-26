@@ -142,11 +142,13 @@ If you want to pull future updates without manually replacing `YOUR_MG_PREFIX` e
    ```
    *(Linux/macOS: use `cp deploy.env.example deploy.env`)*
 
-2. Open `deploy.env` and set your vehicle prefix and target path (`deploy.env` is listed in `.gitignore` and stays strictly local):
+2. Open `deploy.env` and set your vehicle prefix and target paths (`deploy.env` is listed in `.gitignore` and stays strictly local). `HA_DASHBOARDS_DIR` is optional:
    ```env
    MG_PREFIX=mg_mg4_ev_urban
    HA_PACKAGES_DIR=\\homeassistant\config\packages
+   HA_DASHBOARDS_DIR=\\homeassistant\config\dashboards
    ```
+   Leave `HA_DASHBOARDS_DIR` empty to copy the personalized dashboard YAML to the clipboard instead.
 
 3. *(Windows only – if your Samba user differs from your Windows login)* Store the Home Assistant Samba credentials once so the script runs unattended:
    ```powershell
@@ -163,7 +165,7 @@ git pull
 .\scripts\deploy.ps1
 ```
 * Writes the personalized `mg_smart_preheat.yaml` directly to your Home Assistant `packages` folder (UTF-8 without BOM).
-* Copies the personalized Dashboard YAML straight to your clipboard.
+* If `HA_DASHBOARDS_DIR` is set, writes the personalized Dashboard YAML there (UTF-8 without BOM); otherwise copies it to your clipboard.
 
 **Linux / macOS:**
 ```bash
@@ -188,8 +190,7 @@ ha-mg-smart-preheat/
 ├── dashboards/
 │   └── mg_smart_preheat_dashboard.yaml  # Ready-to-use Sections dashboard (mobile & desktop)
 ├── scripts/
-│   ├── deploy.ps1                       # Automated Windows deploy script (replaces YOUR_MG_PREFIX & 
-copies dashboard)
+│   ├── deploy.ps1                       # Automated Windows deploy script (replaces YOUR_MG_PREFIX & optionally deploys dashboard)
 │   └── deploy.sh                        # Automated Linux/macOS deploy script
 ├── docs/
 │   └── dashboard.png                    # Dashboard screenshots for README
