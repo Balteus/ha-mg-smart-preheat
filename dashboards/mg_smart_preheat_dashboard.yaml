@@ -1,0 +1,227 @@
+views:
+  - type: sections
+    title: MG Smart Preheat
+    icon: mdi:car-electric
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: 🚗 Quick Control
+          - type: markdown
+            content: "**Status:** {{ states('input_text.mg_preheat_status') }}"
+          - type: button
+            entity: script.mg_preheat_start
+            name: Preheat Now
+            icon: mdi:car-defrost-front
+            show_state: true
+            tap_action:
+              action: call-service
+              service: script.turn_on
+              target:
+                entity_id: script.mg_preheat_start
+            grid_options:
+              columns: 6
+              rows: 2
+          - type: button
+            entity: script.mg_preheat_stop
+            name: Stop / Cancel Timer
+            icon: mdi:stop-circle-outline
+            show_state: true
+            state_color: true
+            tap_action:
+              action: call-service
+              service: script.turn_on
+              target:
+                entity_id: script.mg_preheat_stop
+            grid_options:
+              columns: 6
+              rows: 2
+
+          - type: heading
+            heading: ⏰ Scheduled Preheating
+          - type: tile
+            entity: input_boolean.mg_preheat_timer_active
+            name: Timer Armed
+            tap_action:
+              action: toggle
+            grid_options:
+              columns: 12
+              rows: 1
+          - type: tile
+            entity: input_datetime.mg_preheat_departure_time
+            name: Planned Departure
+            grid_options:
+              columns: 12
+              rows: 1
+          - type: markdown
+            content: >
+              {% set dep = states('input_datetime.mg_preheat_departure_time') %}
+              {% set t = states('sensor.mg_preheat_outdoor_temp') | float(5.0) %}
+              {% set f = states('sensor.mg_preheat_frost_duration') | float(0) %}
+              {% set h = states('sensor.mg_preheat_outdoor_humidity') | float(0) %}
+              {% set two_cycles = (t <= -2.0) or (t <= 0.5 and f >= 4.0 and h >= 85) %}
+              {% set lead_time = 22 if two_cycles else 10 %}
+              {% if is_state('input_boolean.mg_preheat_timer_active', 'on') and
+              dep not in ['unavailable', 'unknown', '', 'none'] and ':' in dep %}
+                {% set parts = dep.split(':') %}
+                {% set dep_min = parts[0] | int * 60 + parts[1] | int %}
+                {% set start_min = (dep_min - lead_time) % 1440 %}
+                {% set mode = '❄️ 2 cycles (22 min)' if two_cycles else '🔥 1 cycle (10 min)' %}
+                ⏰ **Scheduled:** Departure {{ parts[0] }}:{{ parts[1] }} *(Heat start {{ '%02d:%02d' | format(start_min // 60, start_min % 60) }} · {{ mode }})*
+              {% else %}
+                💤 Timer is off *(current mode: {{ '❄️ 2 cycles / 22 min' if two_cycles else '🔥 1 cycle / 10 min' }})*
+              {% endif %}
+            grid_options:
+              columns: 12
+              rows: 1
+          - type: button
+            name: "-10 min"
+            icon: mdi:clock-minus-outline
+            tap_action:
+              action: call-service
+              service: script.turn_on
+              target:
+                entity_id: script.mg_preheat_adjust_time
+              data:
+                variables:
+                  minutes_delta: -10
+            grid_options:
+              columns: 3
+              rows: 2
+          - type: vertical-stack
+            grid_options:
+              columns: 2
+              rows: 2
+            cards:
+              - type: button
+                name: "+1"
+                show_icon: false
+                tap_action:
+                  action: call-service
+                  service: script.turn_on
+                  target:
+                    entity_id: script.mg_preheat_adjust_time
+                  data:
+                    variables:
+                      minutes_delta: 1
+              - type: button
+                name: "-1"
+                show_icon: false
+                tap_action:
+                  action: call-service
+                  service: script.turn_on
+                  target:
+                    entity_id: script.mg_preheat_adjust_time
+                  data:
+                    variables:
+                      minutes_delta: -1
+          - type: button
+            name: "+10 min"
+            icon: mdi:clock-plus-outline
+            tap_action:
+              action: call-service
+              service: script.turn_on
+              target:
+                entity_id: script.mg_preheat_adjust_time
+              data:
+                variables:
+                  minutes_delta: 10
+            grid_options:
+              columns: 3
+              rows: 2
+          - type: button
+            name: Now (+10)
+            icon: mdi:clock-fast
+            tap_action:
+              action: call-service
+              service: script.turn_on
+              target:
+                entity_id: script.mg_preheat_adjust_time
+              data:
+                variables:
+                  minutes_delta: 888
+            grid_options:
+              columns: 4
+              rows: 2
+
+          - type: heading
+            heading: 📊 Vehicle Status
+          - type: tile
+            entity: binary_sensor.YOUR_MG_PREFIX_hvac_status
+            name: HVAC Status
+          - type: tile
+            entity: script.mg_preheat_start
+            name: Script Running
+          - type: tile
+            entity: climate.YOUR_MG_PREFIX_climate
+            name: Climate
+            features:
+              - type: climate-hvac-modes
+          - type: tile
+            entity: number.YOUR_MG_PREFIX_climate_target_temperature
+            name: Target Temp
+          - type: tile
+            entity: switch.YOUR_MG_PREFIX_front_defrost
+            name: Front Defrost
+          - type: tile
+            entity: switch.YOUR_MG_PREFIX_rear_window_defrost
+            name: Rear Defrost
+          - type: tile
+            entity: lock.YOUR_MG_PREFIX_lock
+            name: Lock
+          - type: tile
+            entity: sensor.YOUR_MG_PREFIX_state_of_charge
+            name: Battery SoC
+          - type: tile
+            entity: sensor.YOUR_MG_PREFIX_ancillary_battery_voltage
+            name: 12V Battery
+          - type: tile
+            entity: sensor.mg_preheat_outdoor_temp
+            name: Outdoor Temp
+
+          - type: heading
+            heading: ❄️ Frost Monitoring
+          - type: tile
+            entity: binary_sensor.mg_preheat_frost_risk
+            name: Frost Risk
+            color: blue
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: sensor.mg_preheat_frost_duration
+            name: Frost Duration (9h)
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: history-graph
+            title: Frost Monitoring (12h)
+            hours_to_show: 12
+            entities:
+              - entity: binary_sensor.mg_preheat_frost_risk
+                name: Frost Risk
+              - entity: sensor.mg_preheat_frost_duration
+                name: Frost Duration (9h)
+              - entity: sensor.mg_preheat_outdoor_temp
+                name: Outdoor Temp
+              - entity: sensor.mg_preheat_outdoor_humidity
+                name: Outdoor Humidity
+            grid_options:
+              columns: 12
+              rows: auto
+
+          - type: heading
+            heading: ⚙️ Configuration (Optional)
+          - type: entities
+            entities:
+              - entity: input_text.mg_preheat_temp_sensor
+                name: Custom Temp Sensor
+              - entity: input_text.mg_preheat_humidity_sensor
+                name: Custom Humidity Sensor
+              - entity: input_text.mg_preheat_weather_entity
+                name: Fallback Weather Entity
+              - entity: input_text.mg_preheat_notify_service
+                name: Notify Service
+            grid_options:
+              columns: 12
+              rows: auto
