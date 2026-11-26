@@ -135,6 +135,49 @@ ha-mg-smart-preheat/
 
 ---
 
+## Minimizing Vehicle Wake-Ups (Recommended `mg_saic` Settings)
+
+Frequent cloud polling wakes up the vehicle's telematics and control units repeatedly, which can drain the 12V battery when parked for longer periods. Because `script.mg_preheat_start` explicitly triggers `button.YOUR_MG_PREFIX_update_vehicle_data` right before evaluating sensors and starting HVAC, **you do not need frequent idle polling** for this package to work reliably.
+
+The following tested configuration in **Settings → Devices & Services → MG SAIC → Configure** (`townsmcp/mg-saic-ha` v1.5.0+) reduces idle wake-ups to once per day while keeping preheating and charging responsive:
+
+### Core Polling Intervals
+
+| Option | Recommended Value | Purpose |
+| :--- | :---: | :--- |
+| **Update Interval (in minutes)** | `1440` | Polls a parked vehicle only once every 24 hours |
+| **Holiday mode Idle Interval (hours)** | `24` | Keeps idle polling at 24 hours in holiday mode |
+| **Data staleness threshold (hours)** | `24` | Matches the 24-hour idle interval |
+| **Vehicle Powered On Update Interval (in minutes)** | `60` | Minimizes polling while driving |
+| **After Shutdown Update Interval (in minutes)** | `2` | Short check right after power-off to capture final vehicle state |
+| **Grace Period Update Interval (in minutes)** | `10` | Settling cadence right after vehicle or charging activity |
+| **After Action Delay (in seconds)** | `15` | Waits 15 s after sending a command before confirming status *(works seamlessly with the script's 50 s HVAC wait)* |
+
+### Charging & V2L Intervals
+
+| Option | Recommended Value | Purpose |
+| :--- | :---: | :--- |
+| **AC Charging Update Interval (in minutes)** | `10` | Balanced SoC updates during AC charging |
+| **DC Charging Update Interval (in minutes)** | `5` | Faster updates during DC fast charging |
+| **V2X Discharging Update Interval (in minutes)** | `60` | Low-frequency polling during V2L/V2X discharging |
+| **V2L Adapter Connected Update Interval (in minutes)** | `60` | Low-frequency polling when V2L adapter is plugged in idle |
+| **Quiet charging: charger status (optional)** | *(optional)* | If you own a smart charger entity (e.g., Zappi, Ohme, or an `input_boolean`), link it here so the integration reads SAIC's cached status instead of waking the car repeatedly during charging |
+
+### Post-Action "Long Intervals"
+
+After a command is sent and confirmed via *After Action Delay*, `mg_saic` settles to these per-feature intervals:
+
+| Option | Recommended Value |
+| :--- | :---: |
+| **Front Defrost / Rear Window Heat Long Interval (in minutes)** | `60` |
+| **AC / Heated Seats / Battery Heating Long Interval (in minutes)** | `15` |
+| **Lock/Unlock / Charging / Charging Port Lock / Target SOC / Charging Current / Alarm / Sunroof / Tailgate Long Interval (in minutes)** | `5` |
+
+> **How this interacts with Smart Preheat:**
+> * `After Action Delay: 15` ensures `binary_sensor.YOUR_MG_PREFIX_hvac_status` turns `on` well within the script's 50-second confirmation window.
+> * Setting `Front Defrost` / `Rear Window Heat Long Interval` to `60` min (and `AC Long Interval` to `15` min) prevents unnecessary extra polls while preheating is running; the script simply relies on its built-in cycle timers (11 min for Cycle 1 in 2-cycle mode, 9 min before resetting to `comfort_temp`) to finish cleanly.
+> * **Trade-off with `Vehicle Powered On: 60`:** Very short trips may not be detected immediately by Home Assistant until the next poll, so `mg_preheat_last_trip_temp` updates only when `last_powered_off` refreshes (with automatic fallback to the current outdoor temperature).
+
 ## License
 
 This project is licensed under the **MIT License** – see the [LICENSE](LICENSE) file for details.
