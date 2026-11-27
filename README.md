@@ -207,15 +207,15 @@ ha-mg-smart-preheat/
 
 ## Troubleshooting
 
-* **Frost Duration shows `0 h` right after installation:** Normal behavior. `sensor.mg_preheat_frost_duration` builds its 9-hour rolling history from the time the package is first loaded.
+* **Frost Duration shows `0 h` right after installation:** Normal behavior. `sensor.mg_preheat_frost_duration` builds its 9-hour rolling history from the time the package is first loaded. The dashboard plots this original sensor on a fixed 0–9 h axis; its unrounded value remains available for preheat calculations.
 * **HVAC stays ON after pressing Stop:** SAIC enforces a rate limit (typically 3 consecutive remote HVAC commands within a short window). The stop script detects this and warns you in the status field and push notification.
-* **Integration entities not matching:** Verify that your `mg_saic` integration exposes `_air_conditioning`, `_front_defrost`, `_rear_window_defrost`, `_hvac_status`, `_climate`, `_climate_target_temperature`, `_lock`, `_state_of_charge`, `_ancillary_battery_voltage`, `_exterior_temperature`, `_interior_temperature`, `_data_refresh`, `_update_vehicle_data`, and `_last_powered_off` under the same prefix.
+* **Integration entities not matching:** Verify that your `mg_saic` integration exposes `_air_conditioning`, `_front_defrost`, `_rear_window_defrost`, `_hvac_status`, `_climate`, `_climate_target_temperature`, `_lock`, `_state_of_charge`, `_ancillary_battery_voltage`, `_exterior_temperature`, `_interior_temperature`, `_data_refresh`, `_update_vehicle_data`, and `_last_powered_off` under the same prefix. The dashboard's data-freshness section also uses `_data_freshness`, `_last_update_time`, and `_charging_data_freshness`.
 
 ---
 
 ## Minimizing Vehicle Wake-Ups (Recommended `mg_saic` Settings)
 
-Frequent cloud polling wakes up the vehicle's telematics and control units repeatedly, which can drain the 12V battery when parked for longer periods. Because `script.mg_preheat_start` explicitly triggers `button.YOUR_MG_PREFIX_update_vehicle_data` right before evaluating sensors and starting HVAC, **you do not need frequent idle polling** for this package to work reliably.
+Frequent cloud polling wakes up the vehicle's telematics and control units repeatedly, which can drain the 12V battery when parked for longer periods. `script.mg_preheat_start` triggers `button.YOUR_MG_PREFIX_update_vehicle_data` before evaluating sensors and starting HVAC, reducing reliance on idle polling; however, the integration or vehicle may still return cached or last-reported values.
 
 The following tested configuration in **Settings → Devices & Services → MG SAIC → Configure** (`townsmcp/mg-saic-ha` v1.5.0+) reduces idle wake-ups to once per day while keeping preheating and charging responsive:
 
@@ -255,6 +255,12 @@ After a command is sent and confirmed via *After Action Delay*, `mg_saic` settle
 > * `After Action Delay: 15` ensures `binary_sensor.YOUR_MG_PREFIX_hvac_status` turns `on` well within the script's 50-second confirmation window.
 > * Setting `Front Defrost` / `Rear Window Heat Long Interval` to `60` min (and `AC Long Interval` to `15` min) prevents unnecessary extra polls while preheating is running; the script simply relies on its built-in cycle timers (11 min for Cycle 1 in 2-cycle mode, 9 min before resetting to `comfort_temp`) to finish cleanly.
 > * **Trade-off with `Vehicle Powered On: 60`:** Very short trips may not be detected immediately by Home Assistant until the next poll, so `mg_preheat_last_trip_temp` updates only when `last_powered_off` refreshes (with automatic fallback to the current outdoor temperature).
+
+### Interpreting Vehicle Temperatures and Other Sensor Values
+
+The recommended 24-hour parked polling interval reduces vehicle wake-ups, but it does **not** provide a live temperature history. Interior and exterior temperature entities can continue to show the last value reported by the vehicle while it is parked; a flat line in the dashboard history does not necessarily mean the cabin temperature stayed constant. The dashboard labels the cabin value as the last report and shows the integration's vehicle-data freshness and last successful update.
+
+`sensor.YOUR_MG_PREFIX_data_freshness` reports whether the latest vehicle-data poll was `live`, `cached`, or `failed`, and `sensor.YOUR_MG_PREFIX_last_update_time` shows when the last successful update occurred. These describe the poll, not the physical measurement time of each individual sensor. Charging data has a separate status, `sensor.YOUR_MG_PREFIX_charging_data_freshness` (`live`, `stale`, or `no_data`), because charging telemetry can age independently. Keep the 24-hour interval if minimizing wake-ups is the priority; a more frequent interval may provide more updates, but still cannot guarantee that every parked-vehicle measurement is refreshed.
 
 ## License
 

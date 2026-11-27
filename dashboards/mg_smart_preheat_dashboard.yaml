@@ -201,9 +201,30 @@ views:
               rows: 1
           - type: tile
             entity: sensor.YOUR_MG_PREFIX_interior_temperature
-            name: Interior Temp
+            name: Interior Temp (last report)
             grid_options:
               columns: 6
+              rows: 1
+
+          - type: heading
+            heading: 📡 Vehicle Data Freshness
+          - type: tile
+            entity: sensor.YOUR_MG_PREFIX_data_freshness
+            name: Vehicle Data
+            grid_options:
+              columns: 4
+              rows: 1
+          - type: tile
+            entity: sensor.YOUR_MG_PREFIX_last_update_time
+            name: Last Vehicle Update
+            grid_options:
+              columns: 4
+              rows: 1
+          - type: tile
+            entity: sensor.YOUR_MG_PREFIX_charging_data_freshness
+            name: Charging Data
+            grid_options:
+              columns: 4
               rows: 1
 
           - type: heading
@@ -222,17 +243,22 @@ views:
               columns: 6
               rows: 1
           - type: history-graph
-            title: Temperature & Frost Monitoring (12h)
+            title: Frost Risk & Duration (12h)
             hours_to_show: 12
+            min_y_axis: 0
+            max_y_axis: 9
             entities:
               - entity: binary_sensor.mg_preheat_frost_risk
                 name: Frost Risk
               - entity: sensor.mg_preheat_frost_duration
-                name: Frost Duration (9h)
+                name: Frost Duration (h)
+
+          - type: history-graph
+            title: Outdoor Weather (12h)
+            hours_to_show: 12
+            entities:
               - entity: sensor.mg_preheat_outdoor_temp
                 name: Outdoor Temp
-              - entity: sensor.YOUR_MG_PREFIX_interior_temperature
-                name: Interior Temp
               - entity: sensor.mg_preheat_outdoor_humidity
                 name: Outdoor Humidity
             grid_options:
