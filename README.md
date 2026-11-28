@@ -39,6 +39,7 @@ Designed to work out of the box with **only a single placeholder (`YOUR_MG_PREFI
   <img src="docs/dashboard1_main.png" alt="MG Preheat Dashboard Main" width="420" valign="top">
   <img src="docs/dashboard2_status.png" alt="Status Card" width="420" valign="top">
   <img src="docs/dashboard3_graph.png" alt="Graph" width="420" valign="top">
+  <img src="docs/dashboard5_config_cyclemode.png" alt="Configuration" width="420" valign="top">
   <img src="docs/dashboard4_config.png" alt="Configuration" width="420" valign="top">
 </p>
 
