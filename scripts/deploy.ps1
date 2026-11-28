@@ -18,6 +18,12 @@ Get-Content $EnvFile | ForEach-Object {
 $Prefix = $Config["MG_PREFIX"]
 $PkgTargetDir = $Config["HA_PACKAGES_DIR"]
 $DashTargetDir = $Config["HA_DASHBOARDS_DIR"]
+$Lang = $Config["LANGUAGE"]
+if ([string]::IsNullOrWhiteSpace($Lang)) {
+    $Lang = "en"
+} else {
+    $Lang = $Lang.ToLower()
+}
 
 if ([string]::IsNullOrWhiteSpace($Prefix) -or $Prefix -eq "YOUR_MG_PREFIX") {
     Write-Error "Please set a valid MG_PREFIX in deploy.env."
@@ -36,12 +42,28 @@ if (-not (Test-Path $PkgTargetDir)) {
 $PkgSrc = Join-Path $RepoRoot "packages\mg_smart_preheat.yaml"
 $DashSrc = Join-Path $RepoRoot "dashboards\mg_smart_preheat_dashboard.yaml"
 
+function Apply-Locale([string]$Text, [string]$Language) {
+    if ($Language -eq "en") { return $Text }
+    $LocaleFile = Join-Path $RepoRoot "locales\$Language.json"
+    if (-not (Test-Path $LocaleFile)) {
+        Write-Warning "Locale file '$LocaleFile' not found; falling back to 'en'."
+        return $Text
+    }
+    $Translations = Get-Content -Raw -Encoding UTF8 $LocaleFile | ConvertFrom-Json
+    foreach ($prop in $Translations.PSObject.Properties) {
+        $Text = $Text.Replace($prop.Name, [string]$prop.Value)
+    }
+    return $Text
+}
+
 $PkgDest = Join-Path $PkgTargetDir "mg_smart_preheat.yaml"
 $pkg = (Get-Content -Raw -Encoding UTF8 $PkgSrc) -replace "YOUR_MG_PREFIX", $Prefix
+$pkg = Apply-Locale $pkg $Lang
 [System.IO.File]::WriteAllText($PkgDest, $pkg, $Utf8NoBom)
-Write-Host "Package deployed to: $PkgDest" -ForegroundColor Green
+Write-Host "Package deployed to: $PkgDest (language: $Lang)" -ForegroundColor Green
 
 $dash = (Get-Content -Raw -Encoding UTF8 $DashSrc) -replace "YOUR_MG_PREFIX", $Prefix
+$dash = Apply-Locale $dash $Lang
 if (-not [string]::IsNullOrWhiteSpace($DashTargetDir)) {
     if (-not [System.IO.Path]::IsPathRooted($DashTargetDir)) {
         $DashTargetDir = Join-Path $RepoRoot $DashTargetDir

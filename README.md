@@ -39,7 +39,7 @@ Designed to work out of the box with **only a single placeholder (`YOUR_MG_PREFI
   <img src="docs/dashboard1_main.png" alt="MG Preheat Dashboard Main" width="420" valign="top">
   <img src="docs/dashboard2_status.png" alt="Status Card" width="420" valign="top">
   <img src="docs/dashboard3_graph.png" alt="Graph" width="420" valign="top">
-  <img src="docs/dashboard5_config_cyclemode.png" alt="Configuration" width="420" valign="top">
+  <img src="docs/dashboard5_config_cyclemode.png" alt="Cycle Mode Configuration" width="420" valign="top">
   <img src="docs/dashboard4_config.png" alt="Configuration" width="420" valign="top">
 </p>
 
@@ -149,13 +149,17 @@ If you want to pull future updates without manually replacing `YOUR_MG_PREFIX` e
    ```
    *(Linux/macOS: use `cp deploy.env.example deploy.env`)*
 
-2. Open `deploy.env` and set your vehicle prefix and target paths (`deploy.env` is listed in `.gitignore` and stays strictly local). `HA_DASHBOARDS_DIR` is optional:
+2. Open `deploy.env` and set your vehicle prefix, target paths, and optional `LANGUAGE` (`en` or `de`, `deploy.env` is listed in `.gitignore` and stays strictly local). `HA_DASHBOARDS_DIR` is optional:
    ```env
    MG_PREFIX=mg_mg4_ev_urban
    HA_PACKAGES_DIR=\\homeassistant\config\packages
    HA_DASHBOARDS_DIR=\\homeassistant\config\dashboards
+   LANGUAGE=en
    ```
    Leave `HA_DASHBOARDS_DIR` empty to copy the personalized dashboard YAML to the clipboard instead.
+   All entity IDs remain identical across languages, while UI labels, `input_select` dropdown options, dashboard text, and status/notification messages are localized. To switch languages later, change `LANGUAGE` in `deploy.env` and re-run the deploy script.
+
+   > **Note when switching languages:** Because `input_select` dropdown options are also localized, Home Assistant will show `Unknown` for **Cycle Mode** (`input_select.mg_preheat_cycle_mode`) and **Cycle 1: Defrost Mode** (`input_select.mg_preheat_cycle1_defrost_mode`) right after switching `LANGUAGE` on an existing setup. Simply re-select your preferred option in both dropdowns once in the dashboard so Home Assistant stores the new value.
 
 3. *(Windows only – if your Samba user differs from your Windows login)* Store the Home Assistant Samba credentials once so the script runs unattended:
    ```powershell
