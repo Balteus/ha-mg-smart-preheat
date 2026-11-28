@@ -68,10 +68,12 @@ views:
               {%- set frost_h_th = states('input_number.mg_preheat_two_cycle_frost_hours') | float(4) -%}
               {%- set hum_th  = states('input_number.mg_preheat_two_cycle_humidity')    | float(85) -%}
               {%- set mode    = states('input_select.mg_preheat_cycle_mode') -%}
-              {%- set two_cycles = (mode == '2 cycles') or
+              {%- set summer_th = states('input_number.mg_preheat_summer_temp_threshold') | float(15) -%}
+              {%- set summer  = (mode == 'Summer') or (mode == 'Automatic' and cold_t >= summer_th) -%}
+              {%- set two_cycles = (not summer) and ((mode == '2 cycles') or
                  (mode == 'Automatic' and
                   ((cold_t <= sev_t) or
-                   (cold_t <= cold_th and frost_h >= frost_h_th and hum >= hum_th))) -%}
+                   (cold_t <= cold_th and frost_h >= frost_h_th and hum >= hum_th)))) -%}
               {%- set gentle_th  = states('input_number.mg_preheat_gentle_heat_outdoor_temp') | float(5) -%}
               {%- set gentle_t   = states('input_number.mg_preheat_gentle_heat_target_temp') | float(26) -%}
               {%- set gentle2_th = states('input_number.mg_preheat_gentle_heat2_outdoor_temp') | float(10) -%}
@@ -80,9 +82,11 @@ views:
               {%- set def_t      = states('input_number.mg_preheat_defrost_temp_threshold') | float(-0.5) -%}
               {%- set def_ft     = states('input_number.mg_preheat_defrost_frost_temp_threshold') | float(4.0) -%}
               {%- set def_fh     = states('input_number.mg_preheat_defrost_frost_hours') | float(0.75) -%}
-              {%- set defrost    = (def_mode == 'Always on') or (def_mode == 'Custom thresholds' and ((cold_t < def_t) or (frost_h > def_fh and cold_t < def_ft))) -%}
+              {%- set defrost    = (not summer) and ((def_mode == 'Always on') or (def_mode == 'Custom thresholds' and ((cold_t < def_t) or (frost_h > def_fh and cold_t < def_ft)))) -%}
               {%- set lead_min   = 22 if two_cycles else 10 -%}
-              {%- if two_cycles -%}
+              {%- if summer -%}
+                {%- set mode_txt = '☀️ Summer · 10 min (Vehicle target)' -%}
+              {%- elif two_cycles -%}
                 {%- set mode_txt = '❄️ 2 cycles · 20 min heating' -%}
               {%- elif defrost -%}
                 {%- set mode_txt = '❄️ 1 cycle · 10 min (Defrost)' -%}
@@ -109,7 +113,7 @@ views:
                 {%- set end_str = '--:--' -%}
               {%- endif -%}
               {%- if armed -%}
-              ⏰ **Scheduled:** Heat **{{ start_str }} → {{ end_str }}**<br>{{ mode_txt }}
+              ⏰ **Scheduled:** {{ 'Climate' if summer else 'Heat' }} **{{ start_str }} → {{ end_str }}**<br>{{ mode_txt }}
               {%- else -%}
               💤 **Timer off** · Preview **{{ start_str }} → {{ end_str }}**<br>{{ mode_txt }}
               {%- endif -%}
@@ -316,16 +320,18 @@ views:
               {%- set def_ft    = states('input_number.mg_preheat_defrost_frost_temp_threshold') | float(4.0) -%}
               {%- set def_fh    = states('input_number.mg_preheat_defrost_frost_hours') | float(0.75) -%}
               {%- set custom_def = (cold_t < def_t) or (frost_h > def_fh and cold_t < def_ft) -%}
-              {%- set def_active = (def_mode != 'Off') and (two or def_mode == 'Always on' or (def_mode == 'Custom thresholds' and custom_def)) -%}
+              {%- set summer_th  = states('input_number.mg_preheat_summer_temp_threshold') | float(15) -%}
+              {%- set summer     = (mode == 'Summer') or (mode == 'Automatic' and cold_t >= summer_th) -%}
+              {%- set def_active = (not summer) and (def_mode != 'Off') and (two or def_mode == 'Always on' or (def_mode == 'Custom thresholds' and custom_def)) -%}
               {%- set cond_a  = cold_t <= sev_t -%}
               {%- set cond_b1 = cold_t <= cold_th -%}
               {%- set cond_b2 = frost_h >= frost_th -%}
               {%- set cond_b3 = hum >= hum_th -%}
               {%- set cond_b  = cond_b1 and cond_b2 and cond_b3 -%}
-              {%- set two     = mode == '2 cycles' or (mode == 'Automatic' and (cond_a or cond_b)) -%}
+              {%- set two     = (not summer) and (mode == '2 cycles' or (mode == 'Automatic' and (cond_a or cond_b))) -%}
               <small>📋 Current Evaluation · Mode: {{ mode }}<br>
               {%- if mode != 'Automatic' %}<br>
-              ⚙️ Manually forced{%- if mode == '2 cycles' %} → <b>2 cycles (22 min lead time)</b>{%- else %} → <b>1 cycle (10 min lead time)</b>{%- endif %}<br>
+              ⚙️ Manually forced{%- if mode == '2 cycles' %} → <b>2 cycles (22 min lead time)</b>{%- elif mode == 'Summer' %} → <b>Summer mode (10 min lead time, vehicle target)</b>{%- else %} → <b>1 cycle (10 min lead time)</b>{%- endif %}<br>
               2-cycle thresholds below are ignored in manual mode.
               {%- else %}<br>
               In Automatic mode: <b>2 cycles</b> if Block A or Block B applies.<br><br>
@@ -335,12 +341,13 @@ views:
               🔗 Temperature: {{ cold_t }} °C ≤ {{ cold_th }} °C → {{ '✅' if cond_b1 else '❌' }}<br>
               🔗 Frost duration: {{ frost_h | round(1) }} h ≥ {{ frost_th }} h → {{ '✅' if cond_b2 else '❌' }}<br>
               🔗 Humidity: {{ hum | round(0) }} % ≥ {{ hum_th }} % → {{ '✅' if cond_b3 else '❌' }}<br><br>
-              {%- if cond_a %}<b>🔴 Block A active → 2 cycles (22 min lead time)</b>
+              {%- if summer %}<b>☀️ Summer mode active ({{ cold_t }} °C ≥ {{ summer_th }} °C) → 10 min lead time, vehicle target</b>
+              {%- elif cond_a %}<b>🔴 Block A active → 2 cycles (22 min lead time)</b>
               {%- elif cond_b %}<b>🔵 Block B active → 2 cycles (22 min lead time)</b>
               {%- else %}<b>✅ No block active → 1 cycle (10 min lead time)</b>{%- endif %}
               {%- endif %}<br><br>
-              🌡️ Cycle 1 Heating: {% if two %}Defrost cycle (27 °C in Cycle 2){% elif (cold_t >= gentle2_th and gentle2_th >= gentle_th) or (cold_t >= gentle2_th and cold_t < gentle_th) %}<b>Gentle 2</b> ({{ cold_t }} °C ≥ {{ gentle2_th }} °C → target <b>{{ gentle2_t }} °C</b>){% elif cold_t >= gentle_th %}<b>Gentle 1</b> ({{ cold_t }} °C ≥ {{ gentle_th }} °C → target <b>{{ gentle_t }} °C</b>){% else %}<b>Max Boost</b> ({{ cold_t }} °C &lt; {{ [gentle_th, gentle2_th] | min }} °C → up to 30 °C){% endif %}<br>
-              🪟 Cycle 1 Defrost ({{ def_mode }}): {% if not def_active %}<b>Off</b>{% elif not (c1_front or c1_rear) %}<b>No switch enabled</b>{% elif two %}Front {{ '✅' if c1_front else '❌' }} · Rear {{ '✅' if c1_rear else '❌' }}{% else %}{{ 'Front ✅' if c1_front else 'Rear ✅' }} <i>(1-cycle SAIC 3-cmd limit)</i>{% endif %}</small>
+              🌡️ Cycle 1 Heating: {% if summer %}<b>Summer mode</b> (uses vehicle target temp unchanged – no override){% elif two %}Defrost cycle (27 °C in Cycle 2){% elif (cold_t >= gentle2_th and gentle2_th >= gentle_th) or (cold_t >= gentle2_th and cold_t < gentle_th) %}<b>Gentle 2</b> ({{ cold_t }} °C ≥ {{ gentle2_th }} °C → target <b>{{ gentle2_t }} °C</b>){% elif cold_t >= gentle_th %}<b>Gentle 1</b> ({{ cold_t }} °C ≥ {{ gentle_th }} °C → target <b>{{ gentle_t }} °C</b>){% else %}<b>Max Boost</b> ({{ cold_t }} °C &lt; {{ [gentle_th, gentle2_th] | min }} °C → up to 30 °C){% endif %}<br>
+              🪟 Cycle 1 Defrost ({{ def_mode }}): {% if summer %}<b>Off</b> <i>(Summer mode)</i>{% elif not def_active %}<b>Off</b>{% elif not (c1_front or c1_rear) %}<b>No switch enabled</b>{% elif two %}Front {{ '✅' if c1_front else '❌' }} · Rear {{ '✅' if c1_rear else '❌' }}{% else %}{{ 'Front ✅' if c1_front else 'Rear ✅' }} <i>(1-cycle SAIC 3-cmd limit)</i>{% endif %}</small>
             grid_options:
               columns: 12
               rows: auto
@@ -384,6 +391,9 @@ views:
 
               - entity: input_number.mg_preheat_gentle_heat2_target_temp
                 name: "Gentle Heat 2: Target Temp"
+
+              - entity: input_number.mg_preheat_summer_temp_threshold
+                name: "Summer Mode: Above Outdoor Temp"
 
               - type: section
                 label: "Automatic mode 🔀 OR – Block A: sufficient alone"

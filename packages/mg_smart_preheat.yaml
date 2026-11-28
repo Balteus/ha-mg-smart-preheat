@@ -42,6 +42,7 @@ input_select:
       - Automatic
       - 1 cycle
       - 2 cycles
+      - Summer
     initial: Automatic
     icon: mdi:heat-wave
 
@@ -143,6 +144,16 @@ input_number:
     mode: slider
     unit_of_measurement: "°C"
     icon: mdi:thermostat
+
+  mg_preheat_summer_temp_threshold:
+    name: "MG Preheat: Summer Mode Above Outdoor Temp"
+    min: 5
+    max: 30
+    step: 0.5
+    initial: 15
+    mode: slider
+    unit_of_measurement: "°C"
+    icon: mdi:weather-sunny
 
   mg_preheat_defrost_temp_threshold:
     name: "MG Preheat: 1-Cycle Defrost Temp Threshold"
@@ -373,13 +384,20 @@ script:
           defrost_temp_th: "{{ states('input_number.mg_preheat_defrost_temp_threshold') | float(-0.5) }}"
           defrost_frost_temp_th: "{{ states('input_number.mg_preheat_defrost_frost_temp_threshold') | float(4.0) }}"
           defrost_frost_h_th: "{{ states('input_number.mg_preheat_defrost_frost_hours') | float(0.75) }}"
+          summer_th: >-
+            {{ states('input_number.mg_preheat_summer_temp_threshold') | float(15) }}
+          summer_mode: >-
+            {% set mode = states('input_select.mg_preheat_cycle_mode') %}
+            {{ mode == 'Summer' or
+               (mode == 'Automatic' and cold_temp | float >= summer_th | float) }}
           custom_defrost: >-
             {{ (cold_temp | float < defrost_temp_th | float) or
                (frost_duration | float > defrost_frost_h_th | float and
                 cold_temp | float < defrost_frost_temp_th | float) }}
           single_cycle_defrost: >-
-            {{ defrost_mode == 'Always on' or
-               (defrost_mode == 'Custom thresholds' and custom_defrost) }}
+            {{ not summer_mode and
+               (defrost_mode == 'Always on' or
+                (defrost_mode == 'Custom thresholds' and custom_defrost)) }}
           two_cycle_defrost: "{{ defrost_mode != 'Off' }}"
           single_cycle_temp: >-
             {% set ct = cold_temp | float %}
@@ -409,12 +427,13 @@ script:
             {{ [27, state_attr('number.YOUR_MG_PREFIX_climate_target_temperature', 'max') | float(27)] | min }}
           two_cycles: >-
             {% set mode = states('input_select.mg_preheat_cycle_mode') %}
-            {{ mode == '2 cycles' or
-               (mode == 'Automatic' and
-                ((cold_temp | float <= states('input_number.mg_preheat_two_cycle_severe_temp') | float(-2)) or
-                 (cold_temp | float <= states('input_number.mg_preheat_two_cycle_cold_temp') | float(0.5) and
-                  frost_duration | float >= states('input_number.mg_preheat_two_cycle_frost_hours') | float(4) and
-                  outdoor_humidity | float >= states('input_number.mg_preheat_two_cycle_humidity') | float(85)))) }}
+            {{ not summer_mode and
+               (mode == '2 cycles' or
+                (mode == 'Automatic' and
+                 ((cold_temp | float <= states('input_number.mg_preheat_two_cycle_severe_temp') | float(-2)) or
+                  (cold_temp | float <= states('input_number.mg_preheat_two_cycle_cold_temp') | float(0.5) and
+                   frost_duration | float >= states('input_number.mg_preheat_two_cycle_frost_hours') | float(4) and
+                   outdoor_humidity | float >= states('input_number.mg_preheat_two_cycle_humidity') | float(85))))) }}
           comfort_temp: >-
             {% set delta = last_trip_temp - car_temp %}
             {% set raw = last_temp + (delta * 0.3) %}
@@ -502,16 +521,24 @@ script:
           entity_id: input_text.mg_preheat_status
         data:
           value: >-
-            ⏳ (1/3) Waking vehicle ({{ '2 cycles' if two_cycles else '1 cycle' }},
-            {{ cold_temp }} °C, target: {{ comfort_temp }} °C)…
+            {% if summer_mode %}
+              ⏳ (1/3) Waking vehicle (Summer mode, {{ cold_temp }} °C, vehicle target: {{ last_temp_raw }} °C)…
+            {% else %}
+              ⏳ (1/3) Waking vehicle ({{ '2 cycles' if two_cycles else '1 cycle' }},
+              {{ cold_temp }} °C, target: {{ comfort_temp }} °C)…
+            {% endif %}
 
       - action: script.mg_preheat_notify
         continue_on_error: true
         data:
           title: "MG Preheat (1/3)"
           message: >-
-            Waking vehicle ({{ '2 cycles planned' if two_cycles else '1 cycle planned' }},
-            outdoor: {{ cold_temp }} °C, driving target: {{ comfort_temp }} °C)…
+            {% if summer_mode %}
+              Waking vehicle (Summer mode, outdoor: {{ cold_temp }} °C, vehicle target: {{ last_temp_raw }} °C)…
+            {% else %}
+              Waking vehicle ({{ '2 cycles planned' if two_cycles else '1 cycle planned' }},
+              outdoor: {{ cold_temp }} °C, driving target: {{ comfort_temp }} °C)…
+            {% endif %}
 
       # Phase 2/3: Cycle 1
       - if:
@@ -550,14 +577,19 @@ script:
                   entity_id: switch.YOUR_MG_PREFIX_rear_window_defrost
         else:
           # 1-Zyklus-Modus: Budget = Target Temp (cmd 1) + AC (cmd 2) + max. 1 Defrost-Schalter (cmd 3) bei Frost.
-          - action: number.set_value
-            continue_on_error: true
-            target:
-              entity_id: number.YOUR_MG_PREFIX_climate_target_temperature
-            data:
-              value: "{{ single_cycle_temp }}"
-          - delay:
-              seconds: 2
+          # Im Sommermodus wird keine Zieltemperatur gesendet – das Fahrzeug nutzt seinen eigenen Wert.
+          - if:
+              - condition: template
+                value_template: "{{ not summer_mode }}"
+            then:
+              - action: number.set_value
+                continue_on_error: true
+                target:
+                  entity_id: number.YOUR_MG_PREFIX_climate_target_temperature
+                data:
+                  value: "{{ single_cycle_temp }}"
+              - delay:
+                  seconds: 2
           - action: switch.turn_on
             continue_on_error: true
             target:
@@ -592,6 +624,8 @@ script:
               value: >-
                 {% if two_cycles %}
                   ❄️ (2/3) Cycle 1/2: Front defrost active – cabin heating at {{ second_cycle_temp }} °C follows. Stops ~{{ (now().timestamp() + 600) | timestamp_custom('%H:%M', true) }}.
+                {% elif summer_mode %}
+                  ☀️ (2/3) Climate active using vehicle target ({{ last_temp_raw }} °C, {{ cold_temp }} °C outside).
                 {% else %}
                   🔥 (2/3) Cabin heating at {{ single_cycle_temp }} °C active ({{ cold_temp }} °C outside).
                 {% endif %}
@@ -600,10 +634,13 @@ script:
             data:
               title: >-
                 {{ 'MG Defrost Cycle 1/2 (2/3)' if two_cycles else
+                   'MG Climate Active (2/3)' if summer_mode else
                    'MG Preheat Active (2/3)' }}
               message: >-
                 {% if two_cycles %}
                   Front/rear defrost + AC cycle 1/2 is running. Cabin heating at {{ second_cycle_temp }} °C will follow.
+                {% elif summer_mode %}
+                  Climate control is running using the vehicle's target temperature ({{ last_temp_raw }} °C).
                 {% else %}
                   Cabin heating at {{ single_cycle_temp }} °C is running. Driving target after preheat: {{ comfort_temp }} °C.
                 {% endif %}
@@ -715,12 +752,16 @@ script:
               minutes: 9
             continue_on_timeout: true
 
-      - action: number.set_value
-        continue_on_error: true
-        target:
-          entity_id: number.YOUR_MG_PREFIX_climate_target_temperature
-        data:
-          value: "{{ comfort_temp }}"
+      - if:
+          - condition: template
+            value_template: "{{ not summer_mode }}"
+        then:
+          - action: number.set_value
+            continue_on_error: true
+            target:
+              entity_id: number.YOUR_MG_PREFIX_climate_target_temperature
+            data:
+              value: "{{ comfort_temp }}"
 
       - choose:
           - conditions:
@@ -733,12 +774,22 @@ script:
                 target:
                   entity_id: input_text.mg_preheat_status
                 data:
-                  value: "🚗 (3/3) Vehicle unlocked – target set to {{ comfort_temp }} °C."
+                  value: >-
+                    {% if summer_mode %}
+                      🚗 (3/3) Vehicle unlocked – target unchanged ({{ last_temp_raw }} °C).
+                    {% else %}
+                      🚗 (3/3) Vehicle unlocked – target set to {{ comfort_temp }} °C.
+                    {% endif %}
               - action: script.mg_preheat_notify
                 continue_on_error: true
                 data:
                   title: "MG Preheat Finished (3/3)"
-                  message: "Vehicle unlocked. Target temperature reset to {{ comfort_temp }} °C."
+                  message: >-
+                    {% if summer_mode %}
+                      Vehicle unlocked. Vehicle target temperature kept at {{ last_temp_raw }} °C.
+                    {% else %}
+                      Vehicle unlocked. Target temperature reset to {{ comfort_temp }} °C.
+                    {% endif %}
 
           - conditions:
               - condition: state
@@ -750,19 +801,34 @@ script:
                 target:
                   entity_id: input_text.mg_preheat_status
                 data:
-                  value: "⏹️ (3/3) Preheating ended – target temperature {{ comfort_temp }} °C."
+                  value: >-
+                    {% if summer_mode %}
+                      ⏹️ (3/3) Climate ended – target unchanged ({{ last_temp_raw }} °C).
+                    {% else %}
+                      ⏹️ (3/3) Preheating ended – target temperature {{ comfort_temp }} °C.
+                    {% endif %}
         default:
           - action: input_text.set_value
             continue_on_error: true
             target:
               entity_id: input_text.mg_preheat_status
             data:
-              value: "✅ (3/3) Ready – target temperature set to {{ comfort_temp }} °C."
+              value: >-
+                {% if summer_mode %}
+                  ✅ (3/3) Ready – target unchanged ({{ last_temp_raw }} °C).
+                {% else %}
+                  ✅ (3/3) Ready – target temperature set to {{ comfort_temp }} °C.
+                {% endif %}
           - action: script.mg_preheat_notify
             continue_on_error: true
             data:
               title: "MG Ready for Departure (3/3)"
-              message: "Preheating complete. Target temperature set to {{ comfort_temp }} °C."
+              message: >-
+                {% if summer_mode %}
+                  Climate control complete. Vehicle target temperature kept at {{ last_temp_raw }} °C.
+                {% else %}
+                  Preheating complete. Target temperature set to {{ comfort_temp }} °C.
+                {% endif %}
 
   mg_preheat_stop:
     alias: "MG Preheat: Stop"
@@ -893,12 +959,15 @@ script:
           h: "{{ states('sensor.mg_preheat_outdoor_humidity') | float(0) }}"
           two_cycles: >-
             {% set mode = states('input_select.mg_preheat_cycle_mode') %}
-            {{ mode == '2 cycles' or
-               (mode == 'Automatic' and
-                ((cold_temp | float <= states('input_number.mg_preheat_two_cycle_severe_temp') | float(-2)) or
-                 (cold_temp | float <= states('input_number.mg_preheat_two_cycle_cold_temp') | float(0.5) and
-                  f | float >= states('input_number.mg_preheat_two_cycle_frost_hours') | float(4) and
-                  h | float >= states('input_number.mg_preheat_two_cycle_humidity') | float(85)))) }}
+            {% set summer_th = states('input_number.mg_preheat_summer_temp_threshold') | float(15) %}
+            {% set summer = mode == 'Summer' or (mode == 'Automatic' and cold_temp | float >= summer_th) %}
+            {{ not summer and
+               (mode == '2 cycles' or
+                (mode == 'Automatic' and
+                 ((cold_temp | float <= states('input_number.mg_preheat_two_cycle_severe_temp') | float(-2)) or
+                  (cold_temp | float <= states('input_number.mg_preheat_two_cycle_cold_temp') | float(0.5) and
+                   f | float >= states('input_number.mg_preheat_two_cycle_frost_hours') | float(4) and
+                   h | float >= states('input_number.mg_preheat_two_cycle_humidity') | float(85))))) }}
           lead_time: "{{ 22 if two_cycles else 10 }}"
           min_lead_time: "{{ lead_time | int }}"
           now_offset: "{{ lead_time | int }}"
@@ -987,12 +1056,15 @@ automation:
             {% set f = states('sensor.mg_preheat_frost_duration') | float(0) %}
             {% set h = states('sensor.mg_preheat_outdoor_humidity') | float(0) %}
             {% set mode = states('input_select.mg_preheat_cycle_mode') %}
-            {% set two_cycles = mode == '2 cycles' or
-               (mode == 'Automatic' and
-                ((cold_temp <= states('input_number.mg_preheat_two_cycle_severe_temp') | float(-2)) or
-                 (cold_temp <= states('input_number.mg_preheat_two_cycle_cold_temp') | float(0.5) and
-                  f >= states('input_number.mg_preheat_two_cycle_frost_hours') | float(4) and
-                  h >= states('input_number.mg_preheat_two_cycle_humidity') | float(85))) %}
+            {% set summer_th = states('input_number.mg_preheat_summer_temp_threshold') | float(15) %}
+            {% set summer = mode == 'Summer' or (mode == 'Automatic' and cold_temp >= summer_th) %}
+            {% set two_cycles = (not summer) and
+               (mode == '2 cycles' or
+                (mode == 'Automatic' and
+                 ((cold_temp <= states('input_number.mg_preheat_two_cycle_severe_temp') | float(-2)) or
+                  (cold_temp <= states('input_number.mg_preheat_two_cycle_cold_temp') | float(0.5) and
+                   f >= states('input_number.mg_preheat_two_cycle_frost_hours') | float(4) and
+                   h >= states('input_number.mg_preheat_two_cycle_humidity') | float(85))))) %}
             {% set lead_time = 22 if two_cycles else 10 %}
             {% set now_ts = as_timestamp(now()) %}
             {% set dep_changed = states.input_datetime.mg_preheat_departure_time.last_changed %}

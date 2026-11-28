@@ -25,6 +25,8 @@ Designed to work out of the box with **only a single placeholder (`YOUR_MG_PREFI
   * With two cycles, front defrost runs first; the second cycle uses normal cabin heating at 27 °C. The vehicle's last saved airflow direction is used because the integration does not expose vent-direction controls.
   * The target resets to a calculated driving comfort temperature once finished—or immediately when the car is unlocked.
   * Comfort temperature adapts automatically based on the outdoor temperature difference since your last trip.
+* **Summer / Year-Round Climate Mode**
+  * When **Cycle Mode** is set to `Summer`—or in `Automatic` mode once `cold_temp` reaches the configurable **Summer Mode Above Outdoor Temp** threshold (default `15 °C`)—the script starts HVAC without overriding the vehicle's saved target temperature or enabling defrost, letting the car heat or cool automatically to its own target.
 * **Reliable Stop Script & Grouped Push Notifications**
   * Cancels active timers, halts running preheat scripts, and shuts down HVAC plus front/rear defrost sequentially with fallback handling.
   * Optional mobile push notifications update a single grouped notification (`tag: mg_smart_preheat`) through stages `(1/3)`, `(2/3)`, and `(3/3)`.
@@ -54,8 +56,9 @@ The package evaluates frost conditions continuously using `sensor.mg_preheat_out
 
 | Mode | Trigger Condition | Lead Time | Actions |
 | :--- | :--- | :--- | :--- |
-| **🔥 Cabin Preheat** *(1 Cycle)* | Heavy-frost threshold not met | **10 min** | Normal cabin heating at a target selected from the interior temperature; use the vehicle's saved windscreen/footwell airflow setting |
+| **🔥 Cabin Preheat** *(1 Cycle)* | Heavy-frost and summer thresholds not met | **10 min** | Normal cabin heating at a target selected from the interior temperature; use the vehicle's saved windscreen/footwell airflow setting |
 | **❄️ Heavy Frost** *(2 Cycles)* | `cold_temp <= -2.0 °C` **OR** (`cold_temp <= 0.5 °C` AND `frost_duration >= 4.0 h` AND `humidity >= 85 %`) | **20 min heating** *(22 min lead including buffer)* | Front defrost first, then normal cabin heating at 27 °C |
+| **☀️ Summer Mode** *(1 Cycle)* | `Cycle Mode = Summer` **OR** (`Automatic` AND `cold_temp >= 15.0 °C` configurable) | **10 min** | Turn on HVAC using the vehicle's own saved target temperature (no target override, no defrost, no post-run reset) |
 
 The integration's front-defrost command uses its own fixed defrost setting and ignores the numeric target. Changing the number entity itself sends no remote command; the following HVAC action sends the command using the selected target. A normal heating start does not let Home Assistant choose the air outlets, so configure the desired windscreen/footwell distribution in the vehicle.
 
