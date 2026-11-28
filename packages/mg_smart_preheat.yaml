@@ -18,12 +18,42 @@ input_boolean:
     name: "MG Preheat: Timer Active"
     icon: mdi:clock-check-outline
 
+  mg_preheat_cycle1_front_defrost:
+    name: "MG Preheat: Cycle 1 Front Defrost"
+    initial: true
+    icon: mdi:car-defrost-front
+
+  mg_preheat_cycle1_rear_defrost:
+    name: "MG Preheat: Cycle 1 Rear Defrost"
+    initial: true
+    icon: mdi:car-defrost-rear
+
 input_datetime:
   mg_preheat_departure_time:
     name: "MG Preheat: Departure Time"
     has_date: false
     has_time: true
     icon: mdi:car-clock
+
+input_select:
+  mg_preheat_cycle_mode:
+    name: "MG Preheat: Cycle Mode"
+    options:
+      - Automatic
+      - 1 cycle
+      - 2 cycles
+    initial: Automatic
+    icon: mdi:heat-wave
+
+  mg_preheat_cycle1_defrost_mode:
+    name: "MG Preheat: Cycle 1 Defrost Mode"
+    options:
+      - 2-Cycle only
+      - Custom thresholds
+      - Always on
+      - "Off"
+    initial: Custom thresholds
+    icon: mdi:car-defrost-front
 
 input_number:
   mg_preheat_last_trip_temp:
@@ -33,6 +63,116 @@ input_number:
     step: 0.5
     unit_of_measurement: "°C"
     icon: mdi:thermometer-auto
+
+  mg_preheat_two_cycle_severe_temp:
+    name: "MG Preheat: 2-Cycle Severe Cold Threshold"
+    min: -20
+    max: 0
+    step: 0.5
+    initial: -2
+    mode: slider
+    unit_of_measurement: "°C"
+    icon: mdi:thermometer-low
+
+  mg_preheat_two_cycle_cold_temp:
+    name: "MG Preheat: 2-Cycle Cold Threshold"
+    min: -5
+    max: 5
+    step: 0.5
+    initial: 0.5
+    mode: slider
+    unit_of_measurement: "°C"
+    icon: mdi:thermometer
+
+  mg_preheat_two_cycle_frost_hours:
+    name: "MG Preheat: 2-Cycle Frost Duration Threshold"
+    min: 0
+    max: 9
+    step: 0.5
+    initial: 4
+    mode: slider
+    unit_of_measurement: "h"
+    icon: mdi:snowflake-clock
+
+  mg_preheat_two_cycle_humidity:
+    name: "MG Preheat: 2-Cycle Humidity Threshold"
+    min: 0
+    max: 100
+    step: 1
+    initial: 85
+    mode: slider
+    unit_of_measurement: "%"
+    icon: mdi:water-percent
+
+  mg_preheat_gentle_heat_outdoor_temp:
+    name: "MG Preheat: Gentle Heat 1 Above Outdoor Temp"
+    min: -5
+    max: 25
+    step: 0.5
+    initial: 5
+    mode: slider
+    unit_of_measurement: "°C"
+    icon: mdi:thermometer-chevron-up
+
+  mg_preheat_gentle_heat_target_temp:
+    name: "MG Preheat: Gentle Heat 1 Target Temp"
+    min: 18
+    max: 30
+    step: 0.5
+    initial: 26
+    mode: slider
+    unit_of_measurement: "°C"
+    icon: mdi:thermostat
+
+  mg_preheat_gentle_heat2_outdoor_temp:
+    name: "MG Preheat: Gentle Heat 2 Above Outdoor Temp"
+    min: -5
+    max: 25
+    step: 0.5
+    initial: 10
+    mode: slider
+    unit_of_measurement: "°C"
+    icon: mdi:thermometer-chevron-up
+
+  mg_preheat_gentle_heat2_target_temp:
+    name: "MG Preheat: Gentle Heat 2 Target Temp"
+    min: 18
+    max: 30
+    step: 0.5
+    initial: 23
+    mode: slider
+    unit_of_measurement: "°C"
+    icon: mdi:thermostat
+
+  mg_preheat_defrost_temp_threshold:
+    name: "MG Preheat: 1-Cycle Defrost Temp Threshold"
+    min: -10
+    max: 10
+    step: 0.5
+    initial: -0.5
+    mode: slider
+    unit_of_measurement: "°C"
+    icon: mdi:snowflake-thermometer
+
+  mg_preheat_defrost_frost_temp_threshold:
+    name: "MG Preheat: 1-Cycle Defrost Frost-Assist Temp"
+    min: -5
+    max: 10
+    step: 0.5
+    initial: 4.0
+    mode: slider
+    unit_of_measurement: "°C"
+    icon: mdi:thermometer-alert
+
+  mg_preheat_defrost_frost_hours:
+    name: "MG Preheat: 1-Cycle Defrost Frost Duration"
+    min: 0
+    max: 9
+    step: 0.25
+    initial: 0.75
+    mode: slider
+    unit_of_measurement: "h"
+    icon: mdi:snowflake-clock
 
 input_text:
   mg_preheat_status:
@@ -219,20 +359,62 @@ script:
           v12: "{{ states('sensor.YOUR_MG_PREFIX_ancillary_battery_voltage') | float(12.5) | round(1) }}"
           lock_state: "{{ states('lock.YOUR_MG_PREFIX_lock') }}"
           ac_state: "{{ states('switch.YOUR_MG_PREFIX_air_conditioning') }}"
+          gentle1_outdoor_th: >-
+            {{ states('input_number.mg_preheat_gentle_heat_outdoor_temp') | float(5) }}
+          gentle1_target: >-
+            {{ states('input_number.mg_preheat_gentle_heat_target_temp') | float(26) }}
+          gentle2_outdoor_th: >-
+            {{ states('input_number.mg_preheat_gentle_heat2_outdoor_temp') | float(10) }}
+          gentle2_target: >-
+            {{ states('input_number.mg_preheat_gentle_heat2_target_temp') | float(23) }}
+          cycle1_front_defrost: "{{ is_state('input_boolean.mg_preheat_cycle1_front_defrost', 'on') }}"
+          cycle1_rear_defrost: "{{ is_state('input_boolean.mg_preheat_cycle1_rear_defrost', 'on') }}"
+          defrost_mode: "{{ states('input_select.mg_preheat_cycle1_defrost_mode') }}"
+          defrost_temp_th: "{{ states('input_number.mg_preheat_defrost_temp_threshold') | float(-0.5) }}"
+          defrost_frost_temp_th: "{{ states('input_number.mg_preheat_defrost_frost_temp_threshold') | float(4.0) }}"
+          defrost_frost_h_th: "{{ states('input_number.mg_preheat_defrost_frost_hours') | float(0.75) }}"
+          custom_defrost: >-
+            {{ (cold_temp | float < defrost_temp_th | float) or
+               (frost_duration | float > defrost_frost_h_th | float and
+                cold_temp | float < defrost_frost_temp_th | float) }}
+          single_cycle_defrost: >-
+            {{ defrost_mode == 'Always on' or
+               (defrost_mode == 'Custom thresholds' and custom_defrost) }}
+          two_cycle_defrost: "{{ defrost_mode != 'Off' }}"
           single_cycle_temp: >-
-            {% set raw = states('sensor.YOUR_MG_PREFIX_interior_temperature') %}
-            {% if is_number(raw) %}
-              {% set cabin = raw | float %}
-              {% set target = 30 if cabin <= 5 else 27 if cabin <= 15 else 24 %}
+            {% set ct = cold_temp | float %}
+            {% set g1_th = gentle1_outdoor_th | float %}
+            {% set g1_t = gentle1_target | float %}
+            {% set g2_th = gentle2_outdoor_th | float %}
+            {% set g2_t = gentle2_target | float %}
+            {% if ct >= g2_th and g2_th >= g1_th %}
+              {% set target = g2_t %}
+            {% elif ct >= g1_th and g1_th > g2_th %}
+              {% set target = g1_t %}
+            {% elif ct >= g2_th %}
+              {% set target = g2_t %}
+            {% elif ct >= g1_th %}
+              {% set target = g1_t %}
             {% else %}
-              {% set target = 27 %}
+              {% set raw = states('sensor.YOUR_MG_PREFIX_interior_temperature') %}
+              {% if is_number(raw) %}
+                {% set cabin = raw | float %}
+                {% set target = 30 if cabin <= 5 else 27 if cabin <= 15 else 24 %}
+              {% else %}
+                {% set target = 27 %}
+              {% endif %}
             {% endif %}
             {{ [target, state_attr('number.YOUR_MG_PREFIX_climate_target_temperature', 'max') | float(target)] | min }}
           second_cycle_temp: >-
             {{ [27, state_attr('number.YOUR_MG_PREFIX_climate_target_temperature', 'max') | float(27)] | min }}
           two_cycles: >-
-            {{ (cold_temp | float <= -2.0) or
-               (cold_temp | float <= 0.5 and frost_duration | float >= 4.0 and outdoor_humidity | float >= 85) }}
+            {% set mode = states('input_select.mg_preheat_cycle_mode') %}
+            {{ mode == '2 cycles' or
+               (mode == 'Automatic' and
+                ((cold_temp | float <= states('input_number.mg_preheat_two_cycle_severe_temp') | float(-2)) or
+                 (cold_temp | float <= states('input_number.mg_preheat_two_cycle_cold_temp') | float(0.5) and
+                  frost_duration | float >= states('input_number.mg_preheat_two_cycle_frost_hours') | float(4) and
+                  outdoor_humidity | float >= states('input_number.mg_preheat_two_cycle_humidity') | float(85)))) }}
           comfort_temp: >-
             {% set delta = last_trip_temp - car_temp %}
             {% set raw = last_temp + (delta * 0.3) %}
@@ -336,11 +518,38 @@ script:
           - condition: template
             value_template: "{{ two_cycles }}"
         then:
+          # 2-Zyklus-Modus: Zyklus 1 = Defrost-Zyklus.
+          # KEIN number.set_value hier – das würde das 3-Befehl-Limit von SAIC
+          # bereits in Zyklus 1 aufbrauchen. Die Temperatur bleibt auf dem
+          # zuletzt gespeicherten Wert (ausreichend für Defrost).
+          # Budget Zyklus 1: AC (cmd 1) + optional Frontdefrost (cmd 2) + optional Heckscheibe (cmd 3) <= 3.
+          # Zyklus 2 startet nach dem HVAC-Timeout als neue Session mit frischem Budget.
           - action: switch.turn_on
             continue_on_error: true
             target:
-              entity_id: switch.YOUR_MG_PREFIX_front_defrost
+              entity_id: switch.YOUR_MG_PREFIX_air_conditioning
+          - if:
+              - condition: template
+                value_template: "{{ two_cycle_defrost and cycle1_front_defrost }}"
+            then:
+              - delay:
+                  seconds: 7
+              - action: switch.turn_on
+                continue_on_error: true
+                target:
+                  entity_id: switch.YOUR_MG_PREFIX_front_defrost
+          - if:
+              - condition: template
+                value_template: "{{ two_cycle_defrost and cycle1_rear_defrost }}"
+            then:
+              - delay:
+                  seconds: 7
+              - action: switch.turn_on
+                continue_on_error: true
+                target:
+                  entity_id: switch.YOUR_MG_PREFIX_rear_window_defrost
         else:
+          # 1-Zyklus-Modus: Budget = Target Temp (cmd 1) + AC (cmd 2) + max. 1 Defrost-Schalter (cmd 3) bei Frost.
           - action: number.set_value
             continue_on_error: true
             target:
@@ -353,6 +562,17 @@ script:
             continue_on_error: true
             target:
               entity_id: switch.YOUR_MG_PREFIX_air_conditioning
+          - if:
+              - condition: template
+                value_template: "{{ single_cycle_defrost and (cycle1_front_defrost or cycle1_rear_defrost) }}"
+            then:
+              - delay:
+                  seconds: 7
+              - action: switch.turn_on
+                continue_on_error: true
+                target:
+                  entity_id: >-
+                    {{ 'switch.YOUR_MG_PREFIX_front_defrost' if cycle1_front_defrost else 'switch.YOUR_MG_PREFIX_rear_window_defrost' }}
 
       - wait_template: "{{ is_state('binary_sensor.YOUR_MG_PREFIX_hvac_status', 'on') }}"
         timeout:
@@ -371,7 +591,7 @@ script:
             data:
               value: >-
                 {% if two_cycles %}
-                  ❄️ (2/3) Cycle 1/2: Front defrost active – cabin heating at {{ second_cycle_temp }} °C follows.
+                  ❄️ (2/3) Cycle 1/2: Front defrost active – cabin heating at {{ second_cycle_temp }} °C follows. Stops ~{{ (now().timestamp() + 600) | timestamp_custom('%H:%M', true) }}.
                 {% else %}
                   🔥 (2/3) Cabin heating at {{ single_cycle_temp }} °C active ({{ cold_temp }} °C outside).
                 {% endif %}
@@ -383,7 +603,7 @@ script:
                    'MG Preheat Active (2/3)' }}
               message: >-
                 {% if two_cycles %}
-                  Front defrost cycle 1/2 is running. Cabin heating at {{ second_cycle_temp }} °C will follow.
+                  Front/rear defrost + AC cycle 1/2 is running. Cabin heating at {{ second_cycle_temp }} °C will follow.
                 {% else %}
                   Cabin heating at {{ single_cycle_temp }} °C is running. Driving target after preheat: {{ comfort_temp }} °C.
                 {% endif %}
@@ -423,7 +643,7 @@ script:
                 target:
                   entity_id: input_text.mg_preheat_status
                 data:
-                  value: "❄️ (2/3) Cycle 1 finished – starting Cycle 2/2 in 25 s…"
+                  value: "❄️ (2/3) Cycle 1 finished – starting Cycle 2/2 at ~{{ (now().timestamp() + 25) | timestamp_custom('%H:%M', true) }}…"
               - delay:
                   seconds: 25
 
@@ -460,13 +680,13 @@ script:
                           entity_id: input_text.mg_preheat_status
                         data:
                           value: >-
-                            🔥 (2/3) Cycle 2/2: Cabin heating at {{ second_cycle_temp }} °C active – then {{ comfort_temp }} °C.
+                            🔥 (2/3) Cycle 2/2: Cabin heating at {{ second_cycle_temp }} °C active – stops ~{{ (now().timestamp() + 600) | timestamp_custom('%H:%M', true) }}, then {{ comfort_temp }} °C.
                       - action: script.mg_preheat_notify
                         continue_on_error: true
                         data:
                           title: "MG Cabin Heating Cycle 2/2 (2/3)"
                           message: >-
-                            Cabin heating at {{ second_cycle_temp }} °C started after front defrost. Target will reset to {{ comfort_temp }} °C afterwards.
+                            Cabin heating at {{ second_cycle_temp }} °C started after front and rear defrost. Target will reset to {{ comfort_temp }} °C afterwards.
                     else:
                       - action: input_text.set_value
                         continue_on_error: true
@@ -672,7 +892,13 @@ script:
           f: "{{ states('sensor.mg_preheat_frost_duration') | float(0) }}"
           h: "{{ states('sensor.mg_preheat_outdoor_humidity') | float(0) }}"
           two_cycles: >-
-            {{ (cold_temp | float <= -2.0) or (cold_temp | float <= 0.5 and f | float >= 4.0 and h | float >= 85) }}
+            {% set mode = states('input_select.mg_preheat_cycle_mode') %}
+            {{ mode == '2 cycles' or
+               (mode == 'Automatic' and
+                ((cold_temp | float <= states('input_number.mg_preheat_two_cycle_severe_temp') | float(-2)) or
+                 (cold_temp | float <= states('input_number.mg_preheat_two_cycle_cold_temp') | float(0.5) and
+                  f | float >= states('input_number.mg_preheat_two_cycle_frost_hours') | float(4) and
+                  h | float >= states('input_number.mg_preheat_two_cycle_humidity') | float(85)))) }}
           lead_time: "{{ 22 if two_cycles else 10 }}"
           min_lead_time: "{{ lead_time | int }}"
           now_offset: "{{ lead_time | int }}"
@@ -718,7 +944,7 @@ script:
 automation:
   - id: mg_preheat_departure_timer
     alias: "MG Preheat: Departure Timer"
-    description: "Starts preheating 10 min (1 cycle) or 22 min (2 cycles) before departure, after a 20-second settle period for timer or departure-time changes."
+    description: "Starts preheating 10 min (1 cycle) or 22 min (2 cycles) before departure, after a 10-second settle period for timer or departure-time changes."
     mode: single
     triggers:
       - trigger: time_pattern
@@ -726,12 +952,12 @@ automation:
       - trigger: state
         entity_id: input_datetime.mg_preheat_departure_time
         for:
-          seconds: 20
+          seconds: 10
       - trigger: state
         entity_id: input_boolean.mg_preheat_timer_active
         to: "on"
         for:
-          seconds: 20
+          seconds: 10
     conditions:
       - condition: state
         entity_id: input_boolean.mg_preheat_timer_active
@@ -742,9 +968,9 @@ automation:
       - condition: template
         value_template: >-
           {{ as_timestamp(now()) -
-             as_timestamp(states.input_datetime.mg_preheat_departure_time.last_changed) >= 20 and
+             as_timestamp(states.input_datetime.mg_preheat_departure_time.last_changed) >= 10 and
              as_timestamp(now()) -
-             as_timestamp(states.input_boolean.mg_preheat_timer_active.last_changed) >= 20 }}
+             as_timestamp(states.input_boolean.mg_preheat_timer_active.last_changed) >= 10 }}
       - condition: template
         value_template: >-
           {% set dep = states('input_datetime.mg_preheat_departure_time') %}
@@ -760,7 +986,13 @@ automation:
             {% set cold_temp = [local_temp, car_temp] | min %}
             {% set f = states('sensor.mg_preheat_frost_duration') | float(0) %}
             {% set h = states('sensor.mg_preheat_outdoor_humidity') | float(0) %}
-            {% set two_cycles = (cold_temp <= -2.0) or (cold_temp <= 0.5 and f >= 4.0 and h >= 85) %}
+            {% set mode = states('input_select.mg_preheat_cycle_mode') %}
+            {% set two_cycles = mode == '2 cycles' or
+               (mode == 'Automatic' and
+                ((cold_temp <= states('input_number.mg_preheat_two_cycle_severe_temp') | float(-2)) or
+                 (cold_temp <= states('input_number.mg_preheat_two_cycle_cold_temp') | float(0.5) and
+                  f >= states('input_number.mg_preheat_two_cycle_frost_hours') | float(4) and
+                  h >= states('input_number.mg_preheat_two_cycle_humidity') | float(85))) %}
             {% set lead_time = 22 if two_cycles else 10 %}
             {% set now_ts = as_timestamp(now()) %}
             {% set dep_changed = states.input_datetime.mg_preheat_departure_time.last_changed %}

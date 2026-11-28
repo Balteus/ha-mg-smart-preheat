@@ -63,13 +63,37 @@ views:
               {%- set cold_t = [local_t, car_t] | min -%}
               {%- set hum = states('sensor.mg_preheat_outdoor_humidity') | float(0) -%}
               {%- set frost_h = states('sensor.mg_preheat_frost_duration') | float(0) -%}
-              {%- set two_cycles = (cold_t <= -2.0) or (cold_t <= 0.5 and frost_h >= 4.0 and hum >= 85) -%}
-              {%- set defrost = (cold_t < -0.5) or (frost_h > 0.75 and cold_t < 4.0) -%}
-              {%- set lead_min = 22 if two_cycles else 10 -%}
+              {%- set sev_t   = states('input_number.mg_preheat_two_cycle_severe_temp')  | float(-2) -%}
+              {%- set cold_th = states('input_number.mg_preheat_two_cycle_cold_temp')    | float(0.5) -%}
+              {%- set frost_h_th = states('input_number.mg_preheat_two_cycle_frost_hours') | float(4) -%}
+              {%- set hum_th  = states('input_number.mg_preheat_two_cycle_humidity')    | float(85) -%}
+              {%- set mode    = states('input_select.mg_preheat_cycle_mode') -%}
+              {%- set two_cycles = (mode == '2 cycles') or
+                 (mode == 'Automatic' and
+                  ((cold_t <= sev_t) or
+                   (cold_t <= cold_th and frost_h >= frost_h_th and hum >= hum_th))) -%}
+              {%- set gentle_th  = states('input_number.mg_preheat_gentle_heat_outdoor_temp') | float(5) -%}
+              {%- set gentle_t   = states('input_number.mg_preheat_gentle_heat_target_temp') | float(26) -%}
+              {%- set gentle2_th = states('input_number.mg_preheat_gentle_heat2_outdoor_temp') | float(10) -%}
+              {%- set gentle2_t  = states('input_number.mg_preheat_gentle_heat2_target_temp') | float(23) -%}
+              {%- set def_mode   = states('input_select.mg_preheat_cycle1_defrost_mode') -%}
+              {%- set def_t      = states('input_number.mg_preheat_defrost_temp_threshold') | float(-0.5) -%}
+              {%- set def_ft     = states('input_number.mg_preheat_defrost_frost_temp_threshold') | float(4.0) -%}
+              {%- set def_fh     = states('input_number.mg_preheat_defrost_frost_hours') | float(0.75) -%}
+              {%- set defrost    = (def_mode == 'Always on') or (def_mode == 'Custom thresholds' and ((cold_t < def_t) or (frost_h > def_fh and cold_t < def_ft))) -%}
+              {%- set lead_min   = 22 if two_cycles else 10 -%}
               {%- if two_cycles -%}
                 {%- set mode_txt = '❄️ 2 cycles · 20 min heating' -%}
               {%- elif defrost -%}
                 {%- set mode_txt = '❄️ 1 cycle · 10 min (Defrost)' -%}
+              {%- elif cold_t >= gentle2_th and gentle2_th >= gentle_th -%}
+                {%- set mode_txt = '🌤️ 1 cycle · 10 min (Gentle ' ~ gentle2_t ~ ' °C)' -%}
+              {%- elif cold_t >= gentle_th and gentle_th > gentle2_th -%}
+                {%- set mode_txt = '🌤️ 1 cycle · 10 min (Gentle ' ~ gentle_t ~ ' °C)' -%}
+              {%- elif cold_t >= gentle2_th -%}
+                {%- set mode_txt = '🌤️ 1 cycle · 10 min (Gentle ' ~ gentle2_t ~ ' °C)' -%}
+              {%- elif cold_t >= gentle_th -%}
+                {%- set mode_txt = '🌤️ 1 cycle · 10 min (Gentle ' ~ gentle_t ~ ' °C)' -%}
               {%- else -%}
                 {%- set mode_txt = '🔥 1 cycle · 10 min (Boost)' -%}
               {%- endif -%}
@@ -266,7 +290,129 @@ views:
               rows: auto
 
           - type: heading
-            heading: ⚙️ Configuration (Optional)
+            heading: ⚙️ Cycle Mode & 2-Cycle Thresholds
+
+          # ── Live evaluation of 2-cycle logic ────────────────────────────────
+          - type: markdown
+            content: >-
+              {%- set local_t = states('sensor.mg_preheat_outdoor_temp') | float(99) -%}
+              {%- set car_t   = states('sensor.YOUR_MG_PREFIX_exterior_temperature') | float(99) -%}
+              {%- set cold_t  = [local_t, car_t] | min -%}
+              {%- set frost_h = states('sensor.mg_preheat_frost_duration') | float(0) -%}
+              {%- set hum     = states('sensor.mg_preheat_outdoor_humidity') | float(0) -%}
+              {%- set sev_t   = states('input_number.mg_preheat_two_cycle_severe_temp')  | float(-2) -%}
+              {%- set cold_th = states('input_number.mg_preheat_two_cycle_cold_temp')    | float(0.5) -%}
+              {%- set frost_th= states('input_number.mg_preheat_two_cycle_frost_hours')  | float(4) -%}
+              {%- set hum_th  = states('input_number.mg_preheat_two_cycle_humidity')     | float(85) -%}
+              {%- set mode    = states('input_select.mg_preheat_cycle_mode') -%}
+              {%- set gentle_th  = states('input_number.mg_preheat_gentle_heat_outdoor_temp') | float(5) -%}
+              {%- set gentle_t   = states('input_number.mg_preheat_gentle_heat_target_temp') | float(26) -%}
+              {%- set gentle2_th = states('input_number.mg_preheat_gentle_heat2_outdoor_temp') | float(10) -%}
+              {%- set gentle2_t  = states('input_number.mg_preheat_gentle_heat2_target_temp') | float(23) -%}
+              {%- set c1_front  = is_state('input_boolean.mg_preheat_cycle1_front_defrost', 'on') -%}
+              {%- set c1_rear   = is_state('input_boolean.mg_preheat_cycle1_rear_defrost', 'on') -%}
+              {%- set def_mode  = states('input_select.mg_preheat_cycle1_defrost_mode') -%}
+              {%- set def_t     = states('input_number.mg_preheat_defrost_temp_threshold') | float(-0.5) -%}
+              {%- set def_ft    = states('input_number.mg_preheat_defrost_frost_temp_threshold') | float(4.0) -%}
+              {%- set def_fh    = states('input_number.mg_preheat_defrost_frost_hours') | float(0.75) -%}
+              {%- set custom_def = (cold_t < def_t) or (frost_h > def_fh and cold_t < def_ft) -%}
+              {%- set def_active = (def_mode != 'Off') and (two or def_mode == 'Always on' or (def_mode == 'Custom thresholds' and custom_def)) -%}
+              {%- set cond_a  = cold_t <= sev_t -%}
+              {%- set cond_b1 = cold_t <= cold_th -%}
+              {%- set cond_b2 = frost_h >= frost_th -%}
+              {%- set cond_b3 = hum >= hum_th -%}
+              {%- set cond_b  = cond_b1 and cond_b2 and cond_b3 -%}
+              {%- set two     = mode == '2 cycles' or (mode == 'Automatic' and (cond_a or cond_b)) -%}
+              <small>📋 Current Evaluation · Mode: {{ mode }}<br>
+              {%- if mode != 'Automatic' %}<br>
+              ⚙️ Manually forced{%- if mode == '2 cycles' %} → <b>2 cycles (22 min lead time)</b>{%- else %} → <b>1 cycle (10 min lead time)</b>{%- endif %}<br>
+              2-cycle thresholds below are ignored in manual mode.
+              {%- else %}<br>
+              In Automatic mode: <b>2 cycles</b> if Block A or Block B applies.<br><br>
+              🔀 OR – Block A <i>(sufficient alone for 2 cycles)</i><br>
+              Severe Cold: {{ cold_t }} °C ≤ {{ sev_t }} °C → {{ '✅ met' if cond_a else '❌ not met' }}<br><br>
+              🔀 OR – Block B <i>(all three AND conditions required)</i><br>
+              🔗 Temperature: {{ cold_t }} °C ≤ {{ cold_th }} °C → {{ '✅' if cond_b1 else '❌' }}<br>
+              🔗 Frost duration: {{ frost_h | round(1) }} h ≥ {{ frost_th }} h → {{ '✅' if cond_b2 else '❌' }}<br>
+              🔗 Humidity: {{ hum | round(0) }} % ≥ {{ hum_th }} % → {{ '✅' if cond_b3 else '❌' }}<br><br>
+              {%- if cond_a %}<b>🔴 Block A active → 2 cycles (22 min lead time)</b>
+              {%- elif cond_b %}<b>🔵 Block B active → 2 cycles (22 min lead time)</b>
+              {%- else %}<b>✅ No block active → 1 cycle (10 min lead time)</b>{%- endif %}
+              {%- endif %}<br><br>
+              🌡️ Cycle 1 Heating: {% if two %}Defrost cycle (27 °C in Cycle 2){% elif (cold_t >= gentle2_th and gentle2_th >= gentle_th) or (cold_t >= gentle2_th and cold_t < gentle_th) %}<b>Gentle 2</b> ({{ cold_t }} °C ≥ {{ gentle2_th }} °C → target <b>{{ gentle2_t }} °C</b>){% elif cold_t >= gentle_th %}<b>Gentle 1</b> ({{ cold_t }} °C ≥ {{ gentle_th }} °C → target <b>{{ gentle_t }} °C</b>){% else %}<b>Max Boost</b> ({{ cold_t }} °C &lt; {{ [gentle_th, gentle2_th] | min }} °C → up to 30 °C){% endif %}<br>
+              🪟 Cycle 1 Defrost ({{ def_mode }}): {% if not def_active %}<b>Off</b>{% elif not (c1_front or c1_rear) %}<b>No switch enabled</b>{% elif two %}Front {{ '✅' if c1_front else '❌' }} · Rear {{ '✅' if c1_rear else '❌' }}{% else %}{{ 'Front ✅' if c1_front else 'Rear ✅' }} <i>(1-cycle SAIC 3-cmd limit)</i>{% endif %}</small>
+            grid_options:
+              columns: 12
+              rows: auto
+
+          # ── Cycle mode selector + sliders with OR/AND section dividers ───────
+          - type: entities
+            entities:
+              - entity: input_select.mg_preheat_cycle_mode
+                name: Cycle Mode
+                icon: mdi:heat-wave
+
+              - type: section
+                label: "Cycle 1: Defrost & Heating Power"
+
+              - entity: input_select.mg_preheat_cycle1_defrost_mode
+                name: "Cycle 1: Defrost Mode"
+
+              - entity: input_boolean.mg_preheat_cycle1_front_defrost
+                name: "Cycle 1: Front Defrost"
+
+              - entity: input_boolean.mg_preheat_cycle1_rear_defrost
+                name: "Cycle 1: Rear Defrost"
+
+              - entity: input_number.mg_preheat_defrost_temp_threshold
+                name: "1-Cycle Defrost: Temp Threshold"
+
+              - entity: input_number.mg_preheat_defrost_frost_temp_threshold
+                name: "1-Cycle Defrost: Frost-Assist Temp"
+
+              - entity: input_number.mg_preheat_defrost_frost_hours
+                name: "1-Cycle Defrost: Frost Duration"
+
+              - entity: input_number.mg_preheat_gentle_heat_outdoor_temp
+                name: "Gentle Heat 1: Above Outdoor Temp"
+
+              - entity: input_number.mg_preheat_gentle_heat_target_temp
+                name: "Gentle Heat 1: Target Temp"
+
+              - entity: input_number.mg_preheat_gentle_heat2_outdoor_temp
+                name: "Gentle Heat 2: Above Outdoor Temp"
+
+              - entity: input_number.mg_preheat_gentle_heat2_target_temp
+                name: "Gentle Heat 2: Target Temp"
+
+              - type: section
+                label: "Automatic mode 🔀 OR – Block A: sufficient alone"
+
+              - entity: input_number.mg_preheat_two_cycle_severe_temp
+                name: "Severe Cold → 2 cycles"
+                icon: mdi:thermometer-alert
+
+              - type: section
+                label: "Automatic mode 🔀 OR – Block B: all three 🔗 AND conditions"
+
+              - entity: input_number.mg_preheat_two_cycle_cold_temp
+                name: "🔗 Temperature Threshold"
+                icon: mdi:thermometer
+
+              - entity: input_number.mg_preheat_two_cycle_frost_hours
+                name: "🔗 Frost Duration Threshold"
+                icon: mdi:snowflake-clock
+
+              - entity: input_number.mg_preheat_two_cycle_humidity
+                name: "🔗 Humidity Threshold"
+                icon: mdi:water-percent
+            grid_options:
+              columns: 12
+              rows: auto
+
+          # ── Sensors & notification configuration ─────────────────────────────
+          - type: heading
+            heading: ⚙️ Sensors & Notification (Optional)
           - type: entities
             entities:
               - entity: input_text.mg_preheat_temp_sensor
@@ -277,6 +423,42 @@ views:
                 name: Fallback Weather Entity
               - entity: input_text.mg_preheat_notify_service
                 name: Notify Service
+            grid_options:
+              columns: 12
+              rows: auto
+
+          # ── Help / Legend ─────────────────────────────────────────────────────
+          - type: markdown
+            content: |
+              <details><summary>ℹ️ How does the 2-cycle automation work?</summary>
+
+              **Cycle Mode = Automatic:** At every start the system evaluates:
+
+              ```
+              2 cycles if:
+                Block A:  temp ≤ Severe Cold threshold    (e.g. ≤ −2 °C)
+                OR
+                Block B:  temp ≤ Cold threshold           (e.g. ≤ +0.5 °C)
+                          AND frost duration ≥ Frost threshold  (e.g. ≥ 4 h)
+                          AND humidity      ≥ Humidity threshold (e.g. ≥ 85 %)
+              ```
+
+              **Block A** alone is enough – severe cold always triggers 2 cycles.
+              **Block B** requires all three 🔗 conditions simultaneously
+              (just below zero + long frost + high humidity = icing risk).
+
+              **Cycle 1 Defrost & Heating Power:**
+              - **Defrost Mode:**
+                - `2-Cycle only`: Defrost only runs when 2-cycle mode is active.
+                - `Custom thresholds`: Runs in 2-cycle mode AND in 1-cycle mode when `temp < Temp Threshold` OR (`temp < Frost-Assist Temp` AND `frost > Frost Duration`).
+                - `Always on`: Always triggers enabled defrost switches in Cycle 1.
+                - `Off`: Never turns on front/rear defrost switches in Cycle 1.
+              - **Front / Rear Defrost:** Controls which switches turn on when defrost is active. In 2-cycle mode both fit within the 3-command SAIC limit; in 1-cycle mode at most 1 switch (front prioritized) runs alongside target temp + AC.
+              - **Gentle Heat 1 & 2:** Define two milder temperature stages for 1-cycle heating (e.g. ≥ 5 °C → 26 °C, ≥ 10 °C → 23 °C). The highest matching threshold applies; below both thresholds, max boost (up to 30 °C) is used.
+
+              **1 cycle** = 10 min lead time · **2 cycles** = 22 min lead time
+              (cycle 1: defrost · cycle 2: cabin heating)
+              </details>
             grid_options:
               columns: 12
               rows: auto
