@@ -472,3 +472,15 @@ views:
             grid_options:
               columns: 12
               rows: auto
+
+          # ── Preheat log ───────────────────────────────────────────────────────
+          - type: heading
+            heading: 📜 Preheat Log
+          - type: logbook
+            entities:
+              - input_text.mg_preheat_status
+              - switch.YOUR_MG_PREFIX_air_conditioning
+            hours_to_show: 24
+            grid_options:
+              columns: 12
+              rows: auto

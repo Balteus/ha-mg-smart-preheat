@@ -1095,11 +1095,42 @@ script:
           entity_id: input_datetime.mg_preheat_departure_time
         data:
           time: "{{ new_time }}"
+      - if:
+          - condition: state
+            entity_id: input_boolean.mg_preheat_timer_active
+            state: "off"
+        then:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.mg_preheat_timer_active
 
 # ==============================================================================
 # Automations
 # ==============================================================================
 automation:
+  - id: mg_preheat_auto_arm_timer
+    alias: "MG Preheat: Auto-Arm Timer on Departure Change"
+    description: "Automatically enables the timer when the departure time is adjusted."
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: input_datetime.mg_preheat_departure_time
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ trigger.from_state is not none and
+             trigger.from_state.state not in ['unknown', 'unavailable'] and
+             trigger.to_state is not none and
+             trigger.to_state.state not in ['unknown', 'unavailable'] and
+             trigger.from_state.state != trigger.to_state.state }}
+      - condition: state
+        entity_id: input_boolean.mg_preheat_timer_active
+        state: "off"
+    actions:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.mg_preheat_timer_active
+
   - id: mg_preheat_departure_timer
     alias: "MG Preheat: Departure Timer"
     description: "Starts preheating 10 min (1 cycle) or 22 min (2 cycles) before departure, after a 10-second settle period for timer or departure-time changes."

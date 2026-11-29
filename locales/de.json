@@ -33,6 +33,7 @@
   "alias: \"MG Preheat: Smart Start\"": "alias: \"MG Vorheizen: Smart-Start\"",
   "alias: \"MG Preheat: Stop\"": "alias: \"MG Vorheizen: Stopp\"",
   "alias: \"MG Preheat: Adjust Departure Time\"": "alias: \"MG Vorheizen: Abfahrtszeit anpassen\"",
+  "alias: \"MG Preheat: Auto-Arm Timer on Departure Change\"": "alias: \"MG Vorheizen: Timer bei Abfahrtsänderung aktivieren\"",
   "alias: \"MG Preheat: Departure Timer\"": "alias: \"MG Vorheizen: Abfahrts-Timer\"",
   "alias: \"MG Preheat: Save Last Trip Outdoor Temp\"": "alias: \"MG Vorheizen: Außentemperatur nach Fahrt speichern\"",
 
@@ -247,5 +248,7 @@
   "- **Front / Rear Defrost:** Controls which switches turn on when defrost is active. In 2-cycle mode both fit within the 3-command SAIC limit; in 1-cycle mode at most 1 switch (front prioritized) runs alongside target temp + AC.": "- **Frontscheibe / Heckscheibe:** Legt fest, welche Schalter beim Entfrosten aktiviert werden. Im 2-Zyklen-Modus passen beide ins SAIC-3-Befehle-Limit; im 1-Zyklus-Modus läuft neben Zieltemp. + AC maximal 1 Schalter (Front priorisiert).",
   "- **Gentle Heat 1 & 2:** Define two milder temperature stages for 1-cycle heating (e.g. ≥ 5 °C → 26 °C, ≥ 10 °C → 23 °C). The highest matching threshold applies; below both thresholds, max boost (up to 30 °C) is used.": "- **Sanft 1 & 2:** Zwei mildere Temperaturstufen für das 1-Zyklus-Heizen (z. B. ≥ 5 °C → 26 °C, ≥ 10 °C → 23 °C). Es gilt die höchste erreichte Schwelle; darunter wird maximal geheizt (bis 30 °C).",
   "**1 cycle** = 10 min lead time · **2 cycles** = 22 min lead time": "**1 Zyklus** = 10 Min. Vorlauf · **2 Zyklen** = 22 Min. Vorlauf",
-  "(cycle 1: defrost · cycle 2: cabin heating)": "(Zyklus 1: Entfrostung · Zyklus 2: Innenraumheizung)"
+  "(cycle 1: defrost · cycle 2: cabin heating)": "(Zyklus 1: Entfrostung · Zyklus 2: Innenraumheizung)",
+
+  "heading: 📜 Preheat Log": "heading: 📜 Vorheiz-Protokoll"
 }
