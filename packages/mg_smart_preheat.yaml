@@ -458,6 +458,27 @@ script:
                   title: "MG Preheat Error: Offline"
                   message: "Vehicle entities remain unavailable after reload."
                   notification_icon: mdi:alert-circle
+              - action: logbook.log
+                continue_on_error: true
+                data:
+                  name: MG Smart Preheat
+                  entity_id: switch.YOUR_MG_PREFIX_air_conditioning
+                  message: "Preheat aborted: vehicle entities remain unavailable after reload."
+              - action: persistent_notification.create
+                continue_on_error: true
+                data:
+                  title: "MG Preheat Error: Offline"
+                  notification_id: mg_smart_preheat_start_failed
+                  message: >-
+                    Preheating could not start because the MG vehicle integration
+                    remained unavailable after reloading. Please check the MG
+                    integration or start preheating via the MG app.
+              - action: system_log.write
+                continue_on_error: true
+                data:
+                  level: error
+                  logger: mg_smart_preheat
+                  message: "Preheating aborted: switch.YOUR_MG_PREFIX_air_conditioning remained unavailable after reload."
               - stop: Integration unavailable
 
           - conditions:
@@ -612,6 +633,54 @@ script:
         continue_on_timeout: true
 
       - if:
+          - condition: template
+            value_template: "{{ not is_state('binary_sensor.YOUR_MG_PREFIX_hvac_status', 'on') }}"
+        then:
+          - repeat:
+              count: 2
+              sequence:
+                - if:
+                    - condition: template
+                      value_template: "{{ not is_state('binary_sensor.YOUR_MG_PREFIX_hvac_status', 'on') }}"
+                  then:
+                    - if:
+                        - condition: template
+                          value_template: >-
+                            {{ states('switch.YOUR_MG_PREFIX_air_conditioning') in ['unavailable', 'unknown'] }}
+                      then:
+                        - action: homeassistant.reload_config_entry
+                          continue_on_error: true
+                          target:
+                            entity_id: switch.YOUR_MG_PREFIX_air_conditioning
+                        - wait_template: >-
+                            {{ states('switch.YOUR_MG_PREFIX_air_conditioning') not in ['unavailable', 'unknown'] }}
+                          timeout:
+                            seconds: 45
+                          continue_on_timeout: true
+                    - action: button.press
+                      continue_on_error: true
+                      target:
+                        entity_id: button.YOUR_MG_PREFIX_update_vehicle_data
+                    - delay:
+                        seconds: 2
+                    - wait_template: "{{ is_state('binary_sensor.YOUR_MG_PREFIX_data_refresh', 'off') }}"
+                      timeout:
+                        seconds: 25
+                      continue_on_timeout: true
+                    - if:
+                        - condition: template
+                          value_template: "{{ not is_state('binary_sensor.YOUR_MG_PREFIX_hvac_status', 'on') }}"
+                      then:
+                        - action: switch.turn_on
+                          continue_on_error: true
+                          target:
+                            entity_id: switch.YOUR_MG_PREFIX_air_conditioning
+                        - wait_template: "{{ is_state('binary_sensor.YOUR_MG_PREFIX_hvac_status', 'on') }}"
+                          timeout:
+                            seconds: 45
+                          continue_on_timeout: true
+
+      - if:
           - condition: state
             entity_id: binary_sensor.YOUR_MG_PREFIX_hvac_status
             state: "on"
@@ -655,8 +724,28 @@ script:
             continue_on_error: true
             data:
               title: "MG Preheat Error: Start Failed"
-              message: "HVAC remained off after 50 s. Please check the MG app."
+              message: "HVAC remained off after 3 attempts. Please check the MG app."
               notification_icon: mdi:alert-circle
+          - action: logbook.log
+            continue_on_error: true
+            data:
+              name: MG Smart Preheat
+              entity_id: switch.YOUR_MG_PREFIX_air_conditioning
+              message: "HVAC remained off after 3 start attempts."
+          - action: persistent_notification.create
+            continue_on_error: true
+            data:
+              title: "MG Preheat Error: Start Failed"
+              notification_id: mg_smart_preheat_start_failed
+              message: >-
+                Preheating was triggered, but the vehicle HVAC did not confirm
+                starting after 3 attempts. Please check the vehicle or MG app.
+          - action: system_log.write
+            continue_on_error: true
+            data:
+              level: error
+              logger: mg_smart_preheat
+              message: "Failed to confirm HVAC start via vehicle API after 3 attempts."
           - stop: No HVAC response
 
       # Optional Cycle 2 during heavy frost
