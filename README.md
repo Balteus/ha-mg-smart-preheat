@@ -270,6 +270,21 @@ The recommended 24-hour parked polling interval reduces vehicle wake-ups, but it
 
 `sensor.YOUR_MG_PREFIX_data_freshness` reports whether the latest vehicle-data poll was `live`, `cached`, or `failed`, and `sensor.YOUR_MG_PREFIX_last_update_time` shows when the last successful update occurred. These describe the poll, not the physical measurement time of each individual sensor. Charging data has a separate status, `sensor.YOUR_MG_PREFIX_charging_data_freshness` (`live`, `stale`, or `no_data`), because charging telemetry can age independently. Keep the 24-hour interval if minimizing wake-ups is the priority; a more frequent interval may provide more updates, but still cannot guarantee that every parked-vehicle measurement is refreshed.
 
+## Supported MG Models
+
+This package works with any MG electric or plug-in hybrid vehicle connected via the Home Assistant **SAIC iSMART** (`mg_saic`) integration that exposes remote HVAC / climate control entities, including:
+
+- **MG4 Electric / MG4 EV** (Standard, **MG4 Urban / MG4 Urban Premium / MG4 EV Urban**, Comfort, Luxury, Trophy, Extended Range, XPOWER; known in China/Asia as **MG Mulan** / **EH32**)
+- **MG5 Electric / MG5 EV** (SW, Comfort, Luxury; known in Southeast Asia as **MG EP** / **MG EP Plus** / **MG ES**, and in China as **Roewe Ei5**)
+- **MG ZS EV** (MK1 / MK2, Standard Range, Long Range, Facelift; known in China as **MG EZS**)
+- **MG Marvel R Electric** (Comfort, Luxury, Performance; known in China as **Roewe Marvel R**)
+- **MGS5 EV** (known in China as **MG ES5**)
+- **MG Cyberster**
+- **MG IM5 / MG IM6** *(where supported by SAIC iSMART)*
+- **MG EHS / MG HS Plug-in Hybrid (PHEV)** *(depending on SAIC iSMART entity support)*
+
+> **Related topics & keywords:** Home Assistant MG EV preheating, MG4 remote climate control / Vorklimatisierung / Standheizung, front & rear defrost / Scheibenheizung, departure timer automation, frost & winter preheat, SAIC iSMART (`mg_saic`).
+
 ## License
 
 This project is licensed under the **MIT License** – see the [LICENSE](LICENSE) file for details.
