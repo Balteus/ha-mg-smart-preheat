@@ -235,6 +235,65 @@ views:
               rows: 1
 
           - type: heading
+            heading: ⚡ Energy Consumption
+          - type: markdown
+            content: "**Measurement:** {{ states('input_text.mg_preheat_energy_status') }}"
+          - type: tile
+            entity: input_number.mg_preheat_last_energy_kwh
+            name: Last Preheat
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: input_number.mg_preheat_total_energy_kwh
+            name: Total Energy
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: input_number.mg_preheat_last_cycle1_energy_kwh
+            name: Last Cycle 1
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: input_number.mg_preheat_last_cycle2_energy_kwh
+            name: Last Cycle 2
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: history-graph
+            title: Energy vs. Outdoor Temp (7d)
+            hours_to_show: 168
+            entities:
+              - entity: input_number.mg_preheat_last_energy_kwh
+                name: Energy (kWh)
+              - entity: input_number.mg_preheat_last_run_temp
+                name: Outdoor Temp (°C)
+          - type: markdown
+            title: Preheat History (Temp vs. kWh)
+            content: |
+              {% set hist = state_attr('sensor.mg_preheat_energy_history', 'history') %}
+              {% if hist and hist | length > 0 %}
+              | Time | Temp | Consumption |
+              | :--- | ---: | :--- |
+              {% for item in hist[:12] %}
+              {%- set kwh = item.kwh | float(0) -%}
+              {%- set bars = [1, [10, (kwh * 6) | round(0) | int] | min] | max if kwh > 0 else 0 -%}
+              {%- set bar_str = '█' * bars -%}
+              {%- set prefix = '~' if item.est else '' -%}
+              {%- set cyc = '2C' if item.cycles == 2 else '1C' -%}
+              {%- set tgt = (item.target_temp | string ~ '°') if item.target_temp is defined and item.target_temp is not none else '' -%}
+              {%- set fd = 'F' if item.front_defrost | default(false) else '' -%}
+              {%- set rd = 'R' if item.rear_defrost | default(false) else '' -%}
+              {%- set def = ('❄️' ~ fd ~ ('+' if fd and rd else '') ~ rd) if (fd or rd) else '' -%}
+              | {{ item.ts }} | {{ item.temp }} °C | `{{ bar_str }}` **{{ prefix }}{{ '%.2f' | format(kwh) }} kWh** ({{ cyc }}{{ ' · ' ~ tgt if tgt else '' }}{{ ' ' ~ def if def else '' }}) |
+              {% endfor %}
+              {% else %}
+              *No preheat runs recorded yet.*
+              {% endif %}
+
+          - type: heading
             heading: 📡 Vehicle Data Freshness
           - type: tile
             entity: sensor.YOUR_MG_PREFIX_data_freshness
@@ -458,13 +517,17 @@ views:
               (just below zero + long frost + high humidity = icing risk).
 
               **Cycle 1 Defrost & Heating Power:**
-              - **Defrost Mode:**
+              - **Defrost Mode** (decides *whether* defrost runs in Cycle 1; never in Cycle 2 or Summer Mode):
                 - `2-Cycle only`: Defrost only runs when 2-cycle mode is active.
                 - `Custom thresholds`: Runs in 2-cycle mode AND in 1-cycle mode when `temp < Temp Threshold` OR (`temp < Frost-Assist Temp` AND `frost > Frost Duration`).
-                - `Always on`: Always triggers enabled defrost switches in Cycle 1.
+                - `Always on`: Always triggers enabled defrost switches in Cycle 1 (except in Summer Mode).
                 - `Off`: Never turns on front/rear defrost switches in Cycle 1.
-              - **Front / Rear Defrost:** Controls which switches turn on when defrost is active. In 2-cycle mode both fit within the 3-command SAIC limit; in 1-cycle mode at most 1 switch (front prioritized) runs alongside target temp + AC.
-              - **Gentle Heat 1 & 2:** Define two milder temperature stages for 1-cycle heating (e.g. ≥ 5 °C → 26 °C, ≥ 10 °C → 23 °C). The highest matching threshold applies; below both thresholds, max boost (up to 30 °C) is used.
+              - **Front / Rear Defrost:** Controls *which* switches turn on **only when defrost is active** (per Defrost Mode & thresholds above). In 2-cycle mode both fit within the 3-command SAIC limit (`AC` + `Front` + `Rear`); in 1-cycle mode at most 1 switch (`Front` prioritized; `Rear` only if `Front` is off) runs alongside target temp + AC.
+              - **1-Cycle Defrost Sliders** (*only for 1-cycle mode with `Custom thresholds`*):
+                - `Temp Threshold`: Always activates 1-cycle defrost below this outdoor temp (e.g. < 3.0 °C).
+                - `Frost-Assist Temp` & `Frost Duration`: Activates 1-cycle defrost when `temp < Frost-Assist Temp` **AND** frost has lasted longer than `Frost Duration`.
+              - **Gentle Heat 1 & 2** (*1-cycle mode only; in 2-cycle mode Cycle 2 heats to 27 °C*): `Above Outdoor Temp` sets the outdoor threshold and `Target Temp` the cabin target (e.g. ≥ 5 °C → 26 °C, ≥ 10 °C → 23 °C). The highest matching threshold applies; below both, max boost (24–30 °C depending on cabin temp) is used.
+              - **Summer Mode (`Above Outdoor Temp`):** In `Automatic` mode, when `temp ≥ threshold`, Summer Mode activates (1 cycle, no defrost switches, no target temp sent).
 
               **1 cycle** = 10 min lead time · **2 cycles** = 22 min lead time
               (cycle 1: defrost · cycle 2: cabin heating)
@@ -476,6 +539,14 @@ views:
           # ── Preheat log ───────────────────────────────────────────────────────
           - type: heading
             heading: 📜 Preheat Log
+            badges:
+              - type: entity
+                entity: input_text.mg_preheat_status
+                icon: mdi:open-in-new
+                show_state: false
+                tap_action:
+                  action: navigate
+                  navigation_path: /logbook?entity_id=input_text.mg_preheat_status,switch.YOUR_MG_PREFIX_air_conditioning
           - type: logbook
             entities:
               - input_text.mg_preheat_status
@@ -483,4 +554,4 @@ views:
             hours_to_show: 24
             grid_options:
               columns: 12
-              rows: auto
+              rows: 9

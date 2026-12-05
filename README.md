@@ -30,6 +30,10 @@ Designed to work out of the box with **only a single placeholder (`YOUR_MG_PREFI
 * **Reliable Stop Script & Grouped Push Notifications**
   * Cancels active timers, halts running preheat scripts, and shuts down HVAC plus front/rear defrost sequentially with fallback handling.
   * Optional mobile push notifications update a single grouped notification (`tag: mg_smart_preheat`) through stages `(1/3)`, `(2/3)`, and `(3/3)`.
+* **Preheat Energy Tracking & Consumption History**
+  * Tracks HV battery energy used per preheat run (and separately for Cycle 1 and Cycle 2) using `sensor.<prefix>_battery_energy`, automatically skipping measurement when the vehicle is plugged in, unlocked, or moved.
+  * Learns your vehicle's heating rate (`kWh/min`) from valid runs and falls back to an estimated consumption when direct delta measurement is unavailable.
+  * Stores a rolling history in `sensor.mg_preheat_energy_history` and displays last/total energy, a 7-day energy vs. outdoor temperature graph, and a detailed run history table on the dashboard.
 
 ---
 

@@ -28,6 +28,10 @@ input_boolean:
     initial: true
     icon: mdi:car-defrost-rear
 
+  mg_preheat_energy_measure_valid:
+    name: "MG Preheat: Energy Measurement Active"
+    icon: mdi:flash-outline
+
 input_datetime:
   mg_preheat_departure_time:
     name: "MG Preheat: Departure Time"
@@ -185,6 +189,120 @@ input_number:
     unit_of_measurement: "h"
     icon: mdi:snowflake-clock
 
+  mg_preheat_last_energy_kwh:
+    name: "MG Preheat: Last Energy Used"
+    min: 0
+    max: 100
+    step: 0.01
+    initial: 0
+    mode: box
+    unit_of_measurement: "kWh"
+    icon: mdi:lightning-bolt
+
+  mg_preheat_last_cycle1_energy_kwh:
+    name: "MG Preheat: Last Cycle 1 Energy"
+    min: 0
+    max: 100
+    step: 0.01
+    initial: 0
+    mode: box
+    unit_of_measurement: "kWh"
+    icon: mdi:numeric-1-circle-outline
+
+  mg_preheat_last_cycle2_energy_kwh:
+    name: "MG Preheat: Last Cycle 2 Energy"
+    min: 0
+    max: 100
+    step: 0.01
+    initial: 0
+    mode: box
+    unit_of_measurement: "kWh"
+    icon: mdi:numeric-2-circle-outline
+
+  mg_preheat_total_energy_kwh:
+    name: "MG Preheat: Total Energy Used"
+    min: 0
+    max: 100000
+    step: 0.01
+    initial: 0
+    mode: box
+    unit_of_measurement: "kWh"
+    icon: mdi:counter
+
+  mg_preheat_session_start_energy_kwh:
+    name: "MG Preheat: Session Start Energy (Internal)"
+    min: -1
+    max: 200
+    step: 0.01
+    initial: -1
+    mode: box
+    unit_of_measurement: "kWh"
+    icon: mdi:battery-arrow-down-outline
+
+  mg_preheat_session_mid_energy_kwh:
+    name: "MG Preheat: Session Mid Energy (Internal)"
+    min: -1
+    max: 200
+    step: 0.01
+    initial: -1
+    mode: box
+    unit_of_measurement: "kWh"
+    icon: mdi:battery-clock
+
+  mg_preheat_session_start_mileage:
+    name: "MG Preheat: Session Start Mileage (Internal)"
+    min: -1
+    max: 1000000
+    step: 1
+    initial: -1
+    mode: box
+    unit_of_measurement: "km"
+    icon: mdi:counter
+
+  mg_preheat_learned_kwh_per_min:
+    name: "MG Preheat: Learned Heating Rate"
+    min: 0.01
+    max: 0.2
+    step: 0.001
+    initial: 0.05
+    mode: box
+    unit_of_measurement: "kWh/min"
+    icon: mdi:speedometer
+
+  mg_preheat_last_run_temp:
+    name: "MG Preheat: Last Run Outdoor Temp"
+    min: -30
+    max: 50
+    step: 0.5
+    initial: 5.0
+    mode: box
+    unit_of_measurement: "°C"
+    icon: mdi:thermometer
+
+  mg_preheat_session_c1_start_ts:
+    name: "MG Preheat: Session C1 Start TS (Internal)"
+    min: 0
+    max: 9999999999
+    step: 1
+    initial: 0
+    mode: box
+
+  mg_preheat_session_c1_end_ts:
+    name: "MG Preheat: Session C1 End TS (Internal)"
+    min: 0
+    max: 9999999999
+    step: 1
+    initial: 0
+    mode: box
+
+  mg_preheat_session_c2_start_ts:
+    name: "MG Preheat: Session C2 Start TS (Internal)"
+    min: 0
+    max: 9999999999
+    step: 1
+    initial: 0
+    mode: box
+
 input_text:
   mg_preheat_status:
     name: "MG Preheat: Status"
@@ -210,6 +328,11 @@ input_text:
     name: "MG Preheat: Notify Service (optional, e.g. notify.mobile_app_phone)"
     max: 100
     icon: mdi:bell-outline
+
+  mg_preheat_energy_status:
+    name: "MG Preheat: Energy Status"
+    max: 255
+    icon: mdi:flash-auto
 
 # ==============================================================================
 # Sensor Adapter Layer & Frost Detection
@@ -260,6 +383,34 @@ template:
           {% set t = states('sensor.mg_preheat_outdoor_temp') | float(10) %}
           {% set h = states('sensor.mg_preheat_outdoor_humidity') | float(0) %}
           {{ t < 0.5 or (t < 2.5 and h > 82) }}
+
+  - trigger:
+      - trigger: event
+        event_type: mg_preheat_energy_recorded
+    sensor:
+      - name: "MG Preheat Energy History"
+        unique_id: mg_preheat_energy_history
+        unit_of_measurement: "kWh"
+        state_class: measurement
+        icon: mdi:chart-timeline-variant
+        state: "{{ trigger.event.data.kwh | float(0) | round(2) }}"
+        attributes:
+          history: >-
+            {% set prev = this.attributes.get('history', []) if this is defined and this.attributes is defined else [] %}
+            {% set entry = {
+              'ts': trigger.event.data.ts,
+              'temp': trigger.event.data.temp,
+              'kwh': trigger.event.data.kwh,
+              'c1': trigger.event.data.c1,
+              'c2': trigger.event.data.c2,
+              'cycles': trigger.event.data.cycles,
+              'min': trigger.event.data.min,
+              'est': trigger.event.data.est,
+              'front_defrost': trigger.event.data.front_defrost | default(false),
+              'rear_defrost': trigger.event.data.rear_defrost | default(false),
+              'target_temp': trigger.event.data.target_temp | default(none)
+            } %}
+            {{ ([entry] + prev)[:20] }}
 
 sensor:
   - platform: history_stats
@@ -313,6 +464,9 @@ script:
     icon: mdi:car-defrost-front
     mode: single
     sequence:
+      - variables:
+          start_ts: "{{ now().timestamp() }}"
+
       - action: input_text.set_value
         continue_on_error: true
         target:
@@ -354,6 +508,19 @@ script:
           seconds: 25
         continue_on_timeout: true
 
+      - if:
+          - condition: template
+            value_template: >-
+              {{ (now().timestamp() - (start_ts | float)) > 60 and
+                 states('switch.YOUR_MG_PREFIX_air_conditioning') not in ['unavailable', 'unknown'] }}
+        then:
+          - action: script.mg_preheat_notify
+            continue_on_error: true
+            data:
+              title: "MG Preheat Warning: Vehicle Slow"
+              message: "Vehicle took >60s to respond (possibly asleep). Still trying to start preheat – please check MG app if urgent."
+              notification_icon: mdi:alert
+
       - variables:
           last_temp_raw: >-
             {{ states('number.YOUR_MG_PREFIX_climate_target_temperature') | float(23) }}
@@ -370,6 +537,11 @@ script:
           v12: "{{ states('sensor.YOUR_MG_PREFIX_ancillary_battery_voltage') | float(12.5) | round(1) }}"
           lock_state: "{{ states('lock.YOUR_MG_PREFIX_lock') }}"
           ac_state: "{{ states('switch.YOUR_MG_PREFIX_air_conditioning') }}"
+          energy_start: "{{ states('sensor.YOUR_MG_PREFIX_battery_energy') | float(-1) }}"
+          mileage_start: "{{ states('sensor.YOUR_MG_PREFIX_mileage') | float(-1) }}"
+          plugged_start: >-
+            {{ is_state('binary_sensor.YOUR_MG_PREFIX_charging_gun_state', 'on') or
+               states('sensor.YOUR_MG_PREFIX_charging_gun_state') in ['on', 'true', '1', 'Connected', 'connected'] }}
           gentle1_outdoor_th: >-
             {{ states('input_number.mg_preheat_gentle_heat_outdoor_temp') | float(5) }}
           gentle1_target: >-
@@ -535,6 +707,70 @@ script:
                   notification_icon: mdi:car-battery
               - stop: 12V voltage too low
 
+      # Initialize Energy Measurement (only when unplugged and battery_energy is available)
+      - if:
+          - condition: template
+            value_template: "{{ energy_start | float(-1) >= 0 and not plugged_start }}"
+        then:
+          - action: input_boolean.turn_on
+            continue_on_error: true
+            target:
+              entity_id: input_boolean.mg_preheat_energy_measure_valid
+          - action: input_number.set_value
+            continue_on_error: true
+            target:
+              entity_id: input_number.mg_preheat_session_start_energy_kwh
+            data:
+              value: "{{ energy_start | float | round(2) }}"
+          - action: input_number.set_value
+            continue_on_error: true
+            target:
+              entity_id: input_number.mg_preheat_session_mid_energy_kwh
+            data:
+              value: -1
+          - action: input_number.set_value
+            continue_on_error: true
+            target:
+              entity_id: input_number.mg_preheat_session_start_mileage
+            data:
+              value: "{{ mileage_start | float(-1) | round(0) }}"
+          - action: input_number.set_value
+            continue_on_error: true
+            target:
+              entity_id: input_number.mg_preheat_session_c1_start_ts
+            data:
+              value: "{{ now().timestamp() | int }}"
+          - action: input_number.set_value
+            continue_on_error: true
+            target:
+              entity_id: input_number.mg_preheat_session_c1_end_ts
+            data:
+              value: 0
+          - action: input_number.set_value
+            continue_on_error: true
+            target:
+              entity_id: input_number.mg_preheat_session_c2_start_ts
+            data:
+              value: 0
+          - action: input_text.set_value
+            continue_on_error: true
+            target:
+              entity_id: input_text.mg_preheat_energy_status
+            data:
+              value: "⏳ Measuring…"
+        else:
+          - action: input_boolean.turn_off
+            continue_on_error: true
+            target:
+              entity_id: input_boolean.mg_preheat_energy_measure_valid
+          - action: input_text.set_value
+            continue_on_error: true
+            target:
+              entity_id: input_text.mg_preheat_energy_status
+            data:
+              value: >-
+                {{ '🔌 Skipped (vehicle plugged in)' if plugged_start else '⚠️ Skipped (battery energy unavailable)' }}
+
       # Phase 1/3: Wake Up
       - action: input_text.set_value
         continue_on_error: true
@@ -636,6 +872,12 @@ script:
           - condition: template
             value_template: "{{ not is_state('binary_sensor.YOUR_MG_PREFIX_hvac_status', 'on') }}"
         then:
+          - action: script.mg_preheat_notify
+            continue_on_error: true
+            data:
+              title: "MG Preheat Warning: No Response"
+              message: "1st preheat attempt did not confirm. Retrying automatically – please check MG app or vehicle if urgent."
+              notification_icon: mdi:alert
           - repeat:
               count: 2
               sequence:
@@ -657,20 +899,33 @@ script:
                           timeout:
                             seconds: 45
                           continue_on_timeout: true
-                    - action: button.press
-                      continue_on_error: true
-                      target:
-                        entity_id: button.YOUR_MG_PREFIX_update_vehicle_data
-                    - delay:
-                        seconds: 2
-                    - wait_template: "{{ is_state('binary_sensor.YOUR_MG_PREFIX_data_refresh', 'off') }}"
-                      timeout:
-                        seconds: 25
-                      continue_on_timeout: true
+                      else:
+                        - action: button.press
+                          continue_on_error: true
+                          target:
+                            entity_id: button.YOUR_MG_PREFIX_update_vehicle_data
+                        - delay:
+                            seconds: 2
+                        - wait_template: "{{ is_state('binary_sensor.YOUR_MG_PREFIX_data_refresh', 'off') }}"
+                          timeout:
+                            seconds: 25
+                          continue_on_timeout: true
                     - if:
                         - condition: template
                           value_template: "{{ not is_state('binary_sensor.YOUR_MG_PREFIX_hvac_status', 'on') }}"
                       then:
+                        - if:
+                            - condition: template
+                              value_template: "{{ not two_cycles and not summer_mode }}"
+                          then:
+                            - action: number.set_value
+                              continue_on_error: true
+                              target:
+                                entity_id: number.YOUR_MG_PREFIX_climate_target_temperature
+                              data:
+                                value: "{{ single_cycle_temp }}"
+                            - delay:
+                                seconds: 2
                         - action: switch.turn_on
                           continue_on_error: true
                           target:
@@ -770,8 +1025,80 @@ script:
                   entity_id: input_text.mg_preheat_status
                 data:
                   value: "❄️ (2/3) Cycle 1 finished – starting Cycle 2/2 at ~{{ (now().timestamp() + 25) | timestamp_custom('%H:%M', true) }}…"
-              - delay:
-                  seconds: 25
+              - if:
+                  - condition: state
+                    entity_id: input_boolean.mg_preheat_energy_measure_valid
+                    state: "on"
+                then:
+                  - action: input_number.set_value
+                    continue_on_error: true
+                    target:
+                      entity_id: input_number.mg_preheat_session_c1_end_ts
+                    data:
+                      value: "{{ now().timestamp() | int }}"
+                  - delay:
+                      seconds: 5
+                  - action: button.press
+                    continue_on_error: true
+                    target:
+                      entity_id: button.YOUR_MG_PREFIX_update_vehicle_data
+                  - delay:
+                      seconds: 2
+                  - wait_template: "{{ is_state('binary_sensor.YOUR_MG_PREFIX_data_refresh', 'off') }}"
+                    timeout:
+                      seconds: 18
+                    continue_on_timeout: true
+                  - variables:
+                      energy_mid: "{{ states('sensor.YOUR_MG_PREFIX_battery_energy') | float(-1) }}"
+                      mileage_mid: "{{ states('sensor.YOUR_MG_PREFIX_mileage') | float(-1) }}"
+                      mileage_ref: "{{ states('input_number.mg_preheat_session_start_mileage') | float(-1) }}"
+                      plugged_mid: >-
+                        {{ is_state('binary_sensor.YOUR_MG_PREFIX_charging_gun_state', 'on') or
+                           states('sensor.YOUR_MG_PREFIX_charging_gun_state') in ['on', 'true', '1', 'Connected', 'connected'] }}
+                      moved_mid: "{{ mileage_mid | float(-1) >= 0 and mileage_ref | float(-1) >= 0 and (mileage_mid | float > mileage_ref | float) }}"
+                  - if:
+                      - condition: template
+                        value_template: >-
+                          {{ is_state('lock.YOUR_MG_PREFIX_lock', 'unlocked') or
+                             plugged_mid or moved_mid or (energy_mid | float(-1) < 0) }}
+                    then:
+                      - action: input_boolean.turn_off
+                        continue_on_error: true
+                        target:
+                          entity_id: input_boolean.mg_preheat_energy_measure_valid
+                      - action: input_text.set_value
+                        continue_on_error: true
+                        target:
+                          entity_id: input_text.mg_preheat_energy_status
+                        data:
+                          value: "🚫 Skipped (vehicle unlocked, moved, or plugged in)"
+                    else:
+                      - action: input_number.set_value
+                        continue_on_error: true
+                        target:
+                          entity_id: input_number.mg_preheat_session_mid_energy_kwh
+                        data:
+                          value: "{{ energy_mid | float | round(2) }}"
+                      - variables:
+                          cycle1_kwh: >-
+                            {{ [0, (states('input_number.mg_preheat_session_start_energy_kwh') | float(0) - energy_mid | float) | round(2)] | max }}
+                      - action: input_number.set_value
+                        continue_on_error: true
+                        target:
+                          entity_id: input_number.mg_preheat_last_cycle1_energy_kwh
+                        data:
+                          value: "{{ cycle1_kwh }}"
+                      - action: input_text.set_value
+                        continue_on_error: true
+                        target:
+                          entity_id: input_text.mg_preheat_energy_status
+                        data:
+                          value: "⏳ Cycle 1: {{ '%.2f' | format(cycle1_kwh | float) }} kWh – Cycle 2 running…"
+                  - delay:
+                      seconds: 10
+                else:
+                  - delay:
+                      seconds: 25
 
               - if:
                   - condition: template
@@ -800,6 +1127,12 @@ script:
                         entity_id: binary_sensor.YOUR_MG_PREFIX_hvac_status
                         state: "on"
                     then:
+                      - action: input_number.set_value
+                        continue_on_error: true
+                        target:
+                          entity_id: input_number.mg_preheat_session_c2_start_ts
+                        data:
+                          value: "{{ now().timestamp() | int }}"
                       - action: input_text.set_value
                         continue_on_error: true
                         target:
@@ -851,6 +1184,189 @@ script:
               entity_id: number.YOUR_MG_PREFIX_climate_target_temperature
             data:
               value: "{{ comfort_temp }}"
+
+      # Final Energy Measurement (3-tier: exact if 0 km moved, time-estimated if already driving, skipped if plugged in)
+      - if:
+          - condition: state
+            entity_id: input_boolean.mg_preheat_energy_measure_valid
+            state: "on"
+        then:
+          - variables:
+              end_ts: "{{ now().timestamp() | int }}"
+              was_unlocked: "{{ is_state('lock.YOUR_MG_PREFIX_lock', 'unlocked') }}"
+          - if:
+              - condition: template
+                value_template: "{{ not was_unlocked }}"
+            then:
+              - delay:
+                  seconds: 3
+          - action: button.press
+            continue_on_error: true
+            target:
+              entity_id: button.YOUR_MG_PREFIX_update_vehicle_data
+          - delay:
+              seconds: 2
+          - wait_template: "{{ is_state('binary_sensor.YOUR_MG_PREFIX_data_refresh', 'off') }}"
+            timeout:
+              seconds: 25
+            continue_on_timeout: true
+          - variables:
+              energy_end: "{{ states('sensor.YOUR_MG_PREFIX_battery_energy') | float(-1) }}"
+              energy_start_ref: "{{ states('input_number.mg_preheat_session_start_energy_kwh') | float(-1) }}"
+              energy_mid_ref: "{{ states('input_number.mg_preheat_session_mid_energy_kwh') | float(-1) }}"
+              mileage_end: "{{ states('sensor.YOUR_MG_PREFIX_mileage') | float(-1) }}"
+              mileage_ref: "{{ states('input_number.mg_preheat_session_start_mileage') | float(-1) }}"
+              c1_start_ts: "{{ states('input_number.mg_preheat_session_c1_start_ts') | int(0) }}"
+              c1_end_ts: "{{ states('input_number.mg_preheat_session_c1_end_ts') | int(0) }}"
+              c2_start_ts: "{{ states('input_number.mg_preheat_session_c2_start_ts') | int(0) }}"
+              plugged_end: >-
+                {{ is_state('binary_sensor.YOUR_MG_PREFIX_charging_gun_state', 'on') or
+                   states('sensor.YOUR_MG_PREFIX_charging_gun_state') in ['on', 'true', '1', 'Connected', 'connected'] }}
+              moved_end: "{{ mileage_end | float(-1) >= 0 and mileage_ref | float(-1) >= 0 and (mileage_end | float > mileage_ref | float) }}"
+              unlocked_end: "{{ was_unlocked or is_state('lock.YOUR_MG_PREFIX_lock', 'unlocked') }}"
+          - if:
+              - condition: template
+                value_template: "{{ plugged_end or (energy_start_ref | float(-1) < 0) }}"
+            then:
+              - action: input_text.set_value
+                continue_on_error: true
+                target:
+                  entity_id: input_text.mg_preheat_energy_status
+                data:
+                  value: "🔌 Skipped (vehicle plugged in)"
+            else:
+              - variables:
+                  has_mid: "{{ energy_mid_ref | float(-1) >= 0 }}"
+                  is_estimated: "{{ moved_end or (energy_end | float(-1) < 0) }}"
+                  rate: "{{ states('input_number.mg_preheat_learned_kwh_per_min') | float(0.05) }}"
+                  c1_min: >-
+                    {% if c1_end_ts | int > c1_start_ts | int %}
+                      {{ [0.5, ((c1_end_ts | int - c1_start_ts | int) / 60)] | max | round(1) }}
+                    {% elif c1_start_ts | int > 0 %}
+                      {{ [0.5, ((end_ts | int - c1_start_ts | int) / 60)] | max | round(1) }}
+                    {% else %}
+                      10.0
+                    {% endif %}
+                  c2_min: >-
+                    {% if c2_start_ts | int > 0 %}
+                      {{ [0.5, ((end_ts | int - c2_start_ts | int) / 60)] | max | round(1) }}
+                    {% else %}
+                      0.0
+                    {% endif %}
+                  total_min: "{{ (c1_min | float + c2_min | float) | round(1) }}"
+                  c1_kwh: >-
+                    {% if not is_estimated %}
+                      {% if has_mid %}
+                        {{ [0, (energy_start_ref | float - energy_mid_ref | float) | round(2)] | max }}
+                      {% else %}
+                        {{ [0, (energy_start_ref | float - energy_end | float) | round(2)] | max }}
+                      {% endif %}
+                    {% else %}
+                      {% if has_mid %}
+                        {{ [0, (energy_start_ref | float - energy_mid_ref | float) | round(2)] | max }}
+                      {% else %}
+                        {{ (c1_min | float * rate | float) | round(2) }}
+                      {% endif %}
+                    {% endif %}
+                  c2_kwh: >-
+                    {% if not is_estimated %}
+                      {% if has_mid %}
+                        {{ [0, (energy_mid_ref | float - energy_end | float) | round(2)] | max }}
+                      {% else %}
+                        0
+                      {% endif %}
+                    {% else %}
+                      {% if c2_start_ts | int > 0 %}
+                        {{ (c2_min | float * rate | float) | round(2) }}
+                      {% else %}
+                        0
+                      {% endif %}
+                    {% endif %}
+                  total_kwh: >-
+                    {% if not is_estimated %}
+                      {{ [0, (energy_start_ref | float - energy_end | float) | round(2)] | max }}
+                    {% else %}
+                      {{ (c1_kwh | float + c2_kwh | float) | round(2) }}
+                    {% endif %}
+                  new_cum_kwh: "{{ (states('input_number.mg_preheat_total_energy_kwh') | float(0) + total_kwh | float) | round(2) }}"
+                  cycles_count: "{{ 2 if (has_mid or (c2_start_ts | int > 0)) else 1 }}"
+              - action: input_number.set_value
+                continue_on_error: true
+                target:
+                  entity_id: input_number.mg_preheat_last_cycle1_energy_kwh
+                data:
+                  value: "{{ c1_kwh }}"
+              - action: input_number.set_value
+                continue_on_error: true
+                target:
+                  entity_id: input_number.mg_preheat_last_cycle2_energy_kwh
+                data:
+                  value: "{{ c2_kwh }}"
+              - action: input_number.set_value
+                continue_on_error: true
+                target:
+                  entity_id: input_number.mg_preheat_last_energy_kwh
+                data:
+                  value: "{{ total_kwh }}"
+              - action: input_number.set_value
+                continue_on_error: true
+                target:
+                  entity_id: input_number.mg_preheat_total_energy_kwh
+                data:
+                  value: "{{ new_cum_kwh }}"
+              - action: input_number.set_value
+                continue_on_error: true
+                target:
+                  entity_id: input_number.mg_preheat_last_run_temp
+                data:
+                  value: "{{ cold_temp | float | round(1) }}"
+              - if:
+                  - condition: template
+                    value_template: "{{ not is_estimated and not unlocked_end and (total_min | float >= 3) and (total_kwh | float > 0) }}"
+                then:
+                  - variables:
+                      measured_rate: "{{ (total_kwh | float / total_min | float) }}"
+                      updated_rate: "{{ [0.015, [0.15, (0.7 * rate | float + 0.3 * measured_rate | float)] | min] | max | round(3) }}"
+                  - action: input_number.set_value
+                    continue_on_error: true
+                    target:
+                      entity_id: input_number.mg_preheat_learned_kwh_per_min
+                    data:
+                      value: "{{ updated_rate }}"
+              - action: input_text.set_value
+                continue_on_error: true
+                target:
+                  entity_id: input_text.mg_preheat_energy_status
+                data:
+                  value: >-
+                    {% if is_estimated %}
+                      {% if cycles_count | int == 2 %}
+                        ~{{ '%.2f' | format(total_kwh | float) }} kWh (est., {{ total_min }} min, C1: {{ '%.2f' | format(c1_kwh | float) }} / C2: ~{{ '%.2f' | format(c2_kwh | float) }})
+                      {% else %}
+                        ~{{ '%.2f' | format(total_kwh | float) }} kWh (est., {{ total_min }} min)
+                      {% endif %}
+                    {% elif cycles_count | int == 2 %}
+                      ⚡ {{ '%.2f' | format(total_kwh | float) }} kWh (C1: {{ '%.2f' | format(c1_kwh | float) }} / C2: {{ '%.2f' | format(c2_kwh | float) }} kWh)
+                    {% else %}
+                      ⚡ {{ '%.2f' | format(total_kwh | float) }} kWh (1 cycle)
+                    {% endif %}
+              - event: mg_preheat_energy_recorded
+                event_data:
+                  ts: "{{ now().strftime('%d.%m %H:%M') }}"
+                  temp: "{{ cold_temp | float | round(1) }}"
+                  kwh: "{{ total_kwh | float | round(2) }}"
+                  c1: "{{ c1_kwh | float | round(2) }}"
+                  c2: "{{ c2_kwh | float | round(2) }}"
+                  cycles: "{{ cycles_count | int }}"
+                  min: "{{ total_min | float | round(1) }}"
+                  est: "{{ is_estimated }}"
+                  front_defrost: "{{ (two_cycles and two_cycle_defrost and cycle1_front_defrost) or (not two_cycles and single_cycle_defrost and cycle1_front_defrost) }}"
+                  rear_defrost: "{{ (two_cycles and two_cycle_defrost and cycle1_rear_defrost) or (not two_cycles and single_cycle_defrost and not cycle1_front_defrost and cycle1_rear_defrost) }}"
+                  target_temp: "{{ (second_cycle_temp if two_cycles else last_temp_raw if summer_mode else single_cycle_temp) | float | round(1) }}"
+          - action: input_boolean.turn_off
+            continue_on_error: true
+            target:
+              entity_id: input_boolean.mg_preheat_energy_measure_valid
 
       - choose:
           - conditions:
@@ -932,6 +1448,21 @@ script:
         continue_on_error: true
         target:
           entity_id: script.mg_preheat_start
+      - if:
+          - condition: state
+            entity_id: input_boolean.mg_preheat_energy_measure_valid
+            state: "on"
+        then:
+          - action: input_boolean.turn_off
+            continue_on_error: true
+            target:
+              entity_id: input_boolean.mg_preheat_energy_measure_valid
+          - action: input_text.set_value
+            continue_on_error: true
+            target:
+              entity_id: input_text.mg_preheat_energy_status
+            data:
+              value: "⏹️ Stopped (measurement skipped)"
       - action: input_text.set_value
         continue_on_error: true
         target:
