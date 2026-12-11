@@ -194,7 +194,6 @@ input_number:
     min: 0
     max: 100
     step: 0.01
-    initial: 0
     mode: box
     unit_of_measurement: "kWh"
     icon: mdi:lightning-bolt
@@ -204,7 +203,6 @@ input_number:
     min: 0
     max: 100
     step: 0.01
-    initial: 0
     mode: box
     unit_of_measurement: "kWh"
     icon: mdi:numeric-1-circle-outline
@@ -214,7 +212,6 @@ input_number:
     min: 0
     max: 100
     step: 0.01
-    initial: 0
     mode: box
     unit_of_measurement: "kWh"
     icon: mdi:numeric-2-circle-outline
@@ -224,7 +221,6 @@ input_number:
     min: 0
     max: 100000
     step: 0.01
-    initial: 0
     mode: box
     unit_of_measurement: "kWh"
     icon: mdi:counter
@@ -264,7 +260,6 @@ input_number:
     min: 0.01
     max: 0.2
     step: 0.001
-    initial: 0.05
     mode: box
     unit_of_measurement: "kWh/min"
     icon: mdi:speedometer
@@ -274,7 +269,6 @@ input_number:
     min: -30
     max: 50
     step: 0.5
-    initial: 5.0
     mode: box
     unit_of_measurement: "°C"
     icon: mdi:thermometer
@@ -396,7 +390,7 @@ template:
         state: "{{ trigger.event.data.kwh | float(0) | round(2) }}"
         attributes:
           history: >-
-            {% set prev = this.attributes.get('history', []) if this is defined and this.attributes is defined else [] %}
+            {% set prev = (this.attributes.get('history') or []) if this is defined and this.attributes is defined else [] %}
             {% set entry = {
               'ts': trigger.event.data.ts,
               'temp': trigger.event.data.temp,

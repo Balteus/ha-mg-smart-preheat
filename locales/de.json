@@ -24,11 +24,6 @@
   "name: \"MG Preheat: Weather Fallback (default: weather.forecast_home)\"": "name: \"MG Vorheizen: Wetter-Fallback (Standard: weather.forecast_home)\"",
   "name: \"MG Preheat: Notify Service (optional, e.g. notify.mobile_app_phone)\"": "name: \"MG Vorheizen: Benachrichtigungsdienst (optional, z. B. notify.mobile_app_phone)\"",
 
-  "name: \"MG Preheat Outdoor Temp\"": "name: \"MG Vorheizen Außentemperatur\"",
-  "name: \"MG Preheat Outdoor Humidity\"": "name: \"MG Vorheizen Luftfeuchtigkeit\"",
-  "name: \"MG Preheat Frost Risk\"": "name: \"MG Vorheizen Frostgefahr\"",
-  "name: \"MG Preheat Frost Duration\"": "name: \"MG Vorheizen Frostdauer\"",
-
   "alias: \"MG Preheat: Send Notification\"": "alias: \"MG Vorheizen: Benachrichtigung senden\"",
   "alias: \"MG Preheat: Smart Start\"": "alias: \"MG Vorheizen: Smart-Start\"",
   "alias: \"MG Preheat: Stop\"": "alias: \"MG Vorheizen: Stopp\"",
@@ -283,7 +278,6 @@
   "name: Last Cycle 2": "name: Letzter Zyklus 2",
   "name: \"MG Preheat: Learned Heating Rate\"": "name: \"MG Vorheizen: Gelernte Heizrate\"",
   "name: \"MG Preheat: Last Run Outdoor Temp\"": "name: \"MG Vorheizen: Außentemp. letztes Vorheizen\"",
-  "name: \"MG Preheat Energy History\"": "name: \"MG Vorheizen Energie-Historie\"",
   "~{{ '%.2f' | format(total_kwh | float) }} kWh (est., {{ total_min }} min, C1: {{ '%.2f' | format(c1_kwh | float) }} / C2: ~{{ '%.2f' | format(c2_kwh | float) }})": "~{{ '%.2f' | format(total_kwh | float) }} kWh (gesch., {{ total_min }} Min., Z1: {{ '%.2f' | format(c1_kwh | float) }} / Z2: ~{{ '%.2f' | format(c2_kwh | float) }})",
   "~{{ '%.2f' | format(total_kwh | float) }} kWh (est., {{ total_min }} min)": "~{{ '%.2f' | format(total_kwh | float) }} kWh (gesch., {{ total_min }} Min.)",
   "title: Energy vs. Outdoor Temp (7d)": "title: Energie vs. Außentemp. (7 Tage)",

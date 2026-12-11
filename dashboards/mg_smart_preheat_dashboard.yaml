@@ -273,7 +273,7 @@ views:
           - type: markdown
             title: Preheat History (Temp vs. kWh)
             content: |
-              {% set hist = state_attr('sensor.mg_preheat_energy_history', 'history') %}
+              {% set hist = state_attr('sensor.mg_preheat_energy_history', 'history') or state_attr('sensor.mg_vorheizen_energie_historie', 'history') %}
               {% if hist and hist | length > 0 %}
               | Time | Temp | Consumption |
               | :--- | ---: | :--- |
@@ -551,7 +551,7 @@ views:
             entities:
               - input_text.mg_preheat_status
               - switch.YOUR_MG_PREFIX_air_conditioning
-            hours_to_show: 24
+            hours_to_show: 168
             grid_options:
               columns: 12
               rows: 9
