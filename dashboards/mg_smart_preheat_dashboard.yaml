@@ -77,7 +77,12 @@ views:
           - type: heading
             heading: 🚗 Quick Control
           - type: markdown
-            content: "**Status:** {{ states('input_text.mg_preheat_status') }}"
+            content: >-
+              {% set st = states('input_text.mg_preheat_status') %}
+              {% set start_on = is_state('script.mg_preheat_start', 'on') %}
+              {% set start_ts = as_timestamp(states.script.mg_preheat_start.last_changed, 0) if states.script.mg_preheat_start is not none else 0 %}
+              {% set st_ts = as_timestamp(states.input_text.mg_preheat_status.last_changed, 0) if states.input_text.mg_preheat_status is not none else 0 %}
+              **Status:** {{ '⏳ Waking vehicle / starting preheat…' if (start_on and start_ts > st_ts) else st }}
           - type: tile
             entity: script.mg_preheat_start
             name: Preheat Now

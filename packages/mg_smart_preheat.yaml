@@ -1055,13 +1055,6 @@ script:
       - variables:
           start_ts: "{{ now().timestamp() }}"
 
-      - action: input_text.set_value
-        continue_on_error: true
-        target:
-          entity_id: input_text.mg_preheat_status
-        data:
-          value: "⏳ Starting preheat – checking connection to vehicle…"
-
       - if:
           - condition: template
             value_template: >-
@@ -1375,33 +1368,7 @@ script:
             data:
               value: "⚠️ Skipped (battery energy unavailable)"
 
-      # Phase 1/3: Wake Up
-      - action: input_text.set_value
-        continue_on_error: true
-        target:
-          entity_id: input_text.mg_preheat_status
-        data:
-          value: >-
-            {% if summer_mode %}
-              ⏳ (1/3) Waking vehicle (Summer mode, {{ cold_temp }} °C, vehicle target: {{ last_temp_raw }} °C)…
-            {% else %}
-              ⏳ (1/3) Waking vehicle ({{ '2 cycles' if two_cycles else '1 cycle' }},
-              {{ cold_temp }} °C, target: {{ comfort_temp }} °C)…
-            {% endif %}
-
-      - action: script.mg_preheat_notify
-        continue_on_error: true
-        data:
-          title: "MG Preheat (1/3)"
-          message: >-
-            {% if summer_mode %}
-              Waking vehicle (Summer mode, outdoor: {{ cold_temp }} °C, vehicle target: {{ last_temp_raw }} °C)…
-            {% else %}
-              Waking vehicle ({{ '2 cycles planned' if two_cycles else '1 cycle planned' }},
-              outdoor: {{ cold_temp }} °C, driving target: {{ comfort_temp }} °C)…
-            {% endif %}
-
-      # Phase 2/3: Cycle 1
+      # Start Cycle 1 / Climate
       - if:
           - condition: template
             value_template: "{{ two_cycles }}"
@@ -1551,19 +1518,19 @@ script:
             data:
               value: >-
                 {% if two_cycles %}
-                  ❄️ (2/3) Cycle 1/2: Front defrost active – cabin heating at {{ second_cycle_temp }} °C follows. Stops ~{{ (now().timestamp() + 600) | timestamp_custom('%H:%M', true) }}.
+                  ❄️ Cycle 1/2 · Defrost active – cabin heating at {{ second_cycle_temp }} °C follows. Stops ~{{ (now().timestamp() + 600) | timestamp_custom('%H:%M', true) }}.
                 {% elif summer_mode %}
-                  ☀️ (2/3) Climate active using vehicle target ({{ last_temp_raw }} °C, {{ cold_temp }} °C outside).
+                  ☀️ Climate active using vehicle target ({{ last_temp_raw }} °C, {{ cold_temp }} °C outside).
                 {% else %}
-                  🔥 (2/3) Cabin heating at {{ single_cycle_temp }} °C active ({{ cold_temp }} °C outside).
+                  🔥 Cabin heating at {{ single_cycle_temp }} °C active ({{ cold_temp }} °C outside).
                 {% endif %}
           - action: script.mg_preheat_notify
             continue_on_error: true
             data:
               title: >-
-                {{ 'MG Defrost Cycle 1/2 (2/3)' if two_cycles else
-                   'MG Climate Active (2/3)' if summer_mode else
-                   'MG Preheat Active (2/3)' }}
+                {{ 'MG Preheat: Defrost (Cycle 1/2)' if two_cycles else
+                   'MG Climate: Active' if summer_mode else
+                   'MG Preheat: Active' }}
               message: >-
                 {% if two_cycles %}
                   Front/rear defrost + AC cycle 1/2 is running. Cabin heating at {{ second_cycle_temp }} °C will follow.
@@ -1627,12 +1594,6 @@ script:
               - condition: template
                 value_template: "{{ not is_state('lock.YOUR_MG_PREFIX_lock', 'unlocked') }}"
             then:
-              - action: input_text.set_value
-                continue_on_error: true
-                target:
-                  entity_id: input_text.mg_preheat_status
-                data:
-                  value: "❄️ (2/3) Cycle 1 finished – starting Cycle 2/2 at ~{{ (now().timestamp() + 25) | timestamp_custom('%H:%M', true) }}…"
               - if:
                   - condition: state
                     entity_id: input_boolean.mg_preheat_energy_measure_valid
@@ -1788,11 +1749,11 @@ script:
                           entity_id: input_text.mg_preheat_status
                         data:
                           value: >-
-                            🔥 (2/3) Cycle 2/2: Cabin heating at {{ second_cycle_temp }} °C active – stops ~{{ (now().timestamp() + 600) | timestamp_custom('%H:%M', true) }}, then {{ comfort_temp }} °C.
+                            🔥 Cycle 2/2 · Cabin heating at {{ second_cycle_temp }} °C active – stops ~{{ (now().timestamp() + 600) | timestamp_custom('%H:%M', true) }}, then {{ comfort_temp }} °C.
                       - action: script.mg_preheat_notify
                         continue_on_error: true
                         data:
-                          title: "MG Cabin Heating Cycle 2/2 (2/3)"
+                          title: "MG Preheat: Cabin Heating (Cycle 2/2)"
                           message: >-
                             Cabin heating at {{ second_cycle_temp }} °C started after front and rear defrost. Target will reset to {{ comfort_temp }} °C afterwards.
                     else:
@@ -1809,7 +1770,7 @@ script:
                           message: "Cycle 1 completed, but Cycle 2 did not respond within 50 s."
                           notification_icon: mdi:alert-circle
 
-      # Phase 3/3: Wait for Heating Completion & Set Comfort Temperature
+      # Phase 3: Wait for Heating Completion & Set Comfort Temperature
       - if:
           - condition: template
             value_template: >-
@@ -1862,14 +1823,14 @@ script:
                 data:
                   value: >-
                     {% if summer_mode %}
-                      🚗 (3/3) Vehicle unlocked – target unchanged ({{ last_temp_raw }} °C).
+                      🚗 Vehicle unlocked – target unchanged ({{ last_temp_raw }} °C).
                     {% else %}
-                      🚗 (3/3) Vehicle unlocked – target set to {{ comfort_temp }} °C.
+                      🚗 Vehicle unlocked – target set to {{ comfort_temp }} °C.
                     {% endif %}
               - action: script.mg_preheat_notify
                 continue_on_error: true
                 data:
-                  title: "MG Preheat Finished (3/3)"
+                  title: "MG Preheat: Finished"
                   message: >-
                     {% if summer_mode %}
                       Vehicle unlocked. Vehicle target temperature kept at {{ last_temp_raw }} °C.
@@ -1889,9 +1850,9 @@ script:
                 data:
                   value: >-
                     {% if summer_mode %}
-                      ⏹️ (3/3) Climate ended – target unchanged ({{ last_temp_raw }} °C).
+                      ⏹️ Climate ended – target unchanged ({{ last_temp_raw }} °C).
                     {% else %}
-                      ⏹️ (3/3) Preheating ended – target temperature {{ comfort_temp }} °C.
+                      ⏹️ Preheating ended – target temperature {{ comfort_temp }} °C.
                     {% endif %}
         default:
           - action: input_text.set_value
@@ -1901,14 +1862,14 @@ script:
             data:
               value: >-
                 {% if summer_mode %}
-                  ✅ (3/3) Ready – target unchanged ({{ last_temp_raw }} °C).
+                  ✅ Ready – target unchanged ({{ last_temp_raw }} °C).
                 {% else %}
-                  ✅ (3/3) Ready – target temperature set to {{ comfort_temp }} °C.
+                  ✅ Ready – target temperature set to {{ comfort_temp }} °C.
                 {% endif %}
           - action: script.mg_preheat_notify
             continue_on_error: true
             data:
-              title: "MG Ready for Departure (3/3)"
+              title: "MG Preheat: Ready for Departure"
               message: >-
                 {% if summer_mode %}
                   Climate control complete. Vehicle target temperature kept at {{ last_temp_raw }} °C.

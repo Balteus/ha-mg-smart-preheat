@@ -30,7 +30,7 @@ Designed to work out of the box with **only a single placeholder (`YOUR_MG_PREFI
   * When **Cycle Mode** is set to `Summer`—or in `Automatic` mode once `cold_temp` reaches the configurable **Summer Mode Above Outdoor Temp** threshold (default `15 °C`)—the script starts HVAC without overriding the vehicle's saved target temperature or enabling defrost, letting the car heat or cool automatically to its own target.
 * **Reliable Stop Script & Grouped Push Notifications**
   * Cancels active timers, halts running preheat scripts, and shuts down HVAC plus front/rear defrost sequentially with fallback handling.
-  * Optional mobile push notifications update a single grouped notification (`tag: mg_smart_preheat`) through stages `(1/3)`, `(2/3)`, and `(3/3)`.
+  * Optional mobile push notifications update a single grouped notification (`tag: mg_smart_preheat`) from start through active heating/defrost cycles to departure readiness.
 * **Preheat Energy Tracking & Consumption History**
   * Tracks HV battery and grid energy used per preheat run (and separately for Cycle 1 and Cycle 2) using `sensor.<prefix>_battery_energy`, charging state, and learned heating duration—distinguishing battery-sourced (`Akku`), grid-sourced (`Stromnetz` when plugged in), and mixed runs.
   * Learns your vehicle's heating rate (`kWh/min`) from stationary, unplugged battery runs and falls back to an estimated consumption when plugged in or when driving starts mid-preheat.
