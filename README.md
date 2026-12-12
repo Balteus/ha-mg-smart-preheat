@@ -11,12 +11,13 @@ Designed to work out of the box with **only a single placeholder (`YOUR_MG_PREFI
 * **Connection Resilience & Safety Checks**
   * Automatically reloads the `mg_saic` integration if vehicle entities are `unavailable` or `unknown`, then triggers a fresh vehicle data update before starting.
   * Aborts safely if the vehicle is **unlocked**, HV battery **SoC is below 20%**, or **12V battery voltage is below 11.8 V**.
-* **Flexible Weather Source (3-Tier Fallback)**
-  * Uses optional local outdoor temperature & humidity sensors (e.g., Shelly H&T, Zigbee, Netatmo) for accurate microclimate readings at your parking spot.
-  * Automatically falls back to your Home Assistant weather entity (`weather.forecast_home` by default) and finally to the vehicle's exterior temperature sensor—no extra hardware required.
-* **9-Hour Frost Monitoring & Two-Stage Preheating**
-  * Tracks frost/rime risk over a rolling 9-hour window (`history_stats`).
-  * For heavy frost, runs front defrost first, then starts normal cabin heating at 27 °C. This uses two remote commands; the second starts cabin heating rather than repeating defrost.
+* **Flexible Weather Sources & Live Comparison**
+  * Uses optional local outdoor temperature & humidity sensors (e.g., Shelly H&T, Zigbee, Netatmo) alongside your Home Assistant weather entity (`weather.forecast_home` by default) and vehicle sensor.
+  * Separate **Temperature Source** and **Humidity Source** rules (`Custom first`, `Weather first`, `Coldest/Highest`, `Average`) plus a **Live Sensor Comparison** table (with `Δ` drift warning) at the bottom of the dashboard.
+* **Thermal Comfort Frost Counter, Radiation Cooling & 12h Forecast**
+  * Computes physical Dew Point & Frost Point plus clear-sky/calm-wind radiation cooling (`-2.0 °C` windshield drop), classified into 4 levels (`No risk`, `Low`, `Medium`, `High`).
+  * Weighted Frost Counter (`0–9 h`, 5-minute steps) loads faster under severe frost (`+1.5 h/h`), holds during brief gaps/borderline `0…+1.5 °C` pauses, and thaws cleanly above `+1.5 °C` — plus optional 12h hourly forecast (`weather.get_forecasts`) and a combined 12h **Outdoor Weather & Frost** ApexCharts graph.
+  * For heavy frost, runs front/rear defrost first, then starts cabin heating at 27 °C.
 * **Dynamic Departure Timer & Safe Time Adjustments**
   * Calculates heating lead time dynamically: starts **10 minutes** (1 cycle) or **22 minutes** (2 cycles: 20 minutes heating plus a 2-minute buffer) before your planned departure.
   * Dashboard quick buttons (`-10 min`, `-1`, `+1`, `+10 min`, `Now`) adjust departure time; `Now` uses the current cycle lead time. Decreases are bounded so the calculated heating start cannot move earlier than the current time. A 10-second settle period after a timer or departure-time change prevents premature starts.
@@ -53,9 +54,9 @@ Designed to work out of the box with **only a single placeholder (`YOUR_MG_PREFI
 
 The package evaluates frost conditions continuously using `sensor.mg_preheat_outdoor_temp` and `sensor.mg_preheat_outdoor_humidity`. When starting, it uses `cold_temp = min(car_temp, local_temp)` so neither a warm garage/sun-exposed sensor nor a stale car reading underestimates the cold.
 
-### Frost Risk Detection (`binary_sensor.mg_preheat_frost_risk`)
-* Active when **`temp < 0.5 °C`** OR **`(temp < 2.5 °C AND humidity > 82 %)`**
-* `sensor.mg_preheat_frost_duration` records total `on` hours over the last **9 hours**.
+### Frost Risk Detection (`sensor.mg_preheat_frost_level` & `binary_sensor.mg_preheat_frost_risk`)
+* `binary_sensor.mg_preheat_frost_risk` turns `on` whenever `sensor.mg_preheat_frost_level` reaches **`Medium`** or **`High`** (using Dew Point, Frost Point, and clear-sky radiation cooling on the windshield).
+* `sensor.mg_preheat_frost_duration` is a weighted **0–9 h Frost Counter** (replacing fixed 9h `history_stats`) that charges at `+0.5` / `+1.0` / `+1.5 h/h`, pauses between `0…+1.5 °C` (or brief sensor gaps), and thaws above `+1.5 °C`.
 
 ### Preheating Modes
 
@@ -182,7 +183,7 @@ If you want to pull future updates without manually replacing `YOUR_MG_PREFIX` e
    Leave `HA_DASHBOARDS_DIR` empty to copy the personalized dashboard YAML to the clipboard instead.
    All entity IDs remain identical across languages, while UI labels, `input_select` dropdown options, dashboard text, and status/notification messages are localized. To switch languages later, change `LANGUAGE` in `deploy.env` and re-run the deploy script.
 
-   > **Note when switching languages:** Because `input_select` dropdown options are also localized, Home Assistant will show `Unknown` for **Cycle Mode** (`input_select.mg_preheat_cycle_mode`) and **Cycle 1: Defrost Mode** (`input_select.mg_preheat_cycle1_defrost_mode`) right after switching `LANGUAGE` on an existing setup. Simply re-select your preferred option in both dropdowns once in the dashboard so Home Assistant stores the new value.
+   > **Note when switching languages:** Because `input_select` dropdown options are also localized, Home Assistant will show `Unknown` for `input_select` dropdowns (`mg_preheat_cycle_mode`, `mg_preheat_cycle1_defrost_mode`, `mg_preheat_temp_source`, `mg_preheat_humidity_source`, `mg_preheat_restore_slot`) right after switching `LANGUAGE` on an existing setup. Re-select your preferred option (or reload YAML) so Home Assistant stores the new option text. Cross-language 2-way sync with `ha-mg-smart-charging` (e.g., `en` Charging ↔ `de` Preheat) continues to work automatically.
 
 3. *(Windows only – if your Samba user differs from your Windows login)* Store the Home Assistant Samba credentials once so the script runs unattended:
    ```powershell
@@ -238,7 +239,7 @@ ha-mg-smart-preheat/
 
 ## Troubleshooting
 
-* **Frost Duration shows `0 h` right after installation:** Normal behavior. `sensor.mg_preheat_frost_duration` builds its 9-hour rolling history from the time the package is first loaded. The dashboard plots this original sensor on a fixed 0–9 h axis; its unrounded value remains available for preheat calculations.
+* **Frost Counter shows `0.0 h` right after installation:** Normal behavior. `sensor.mg_preheat_frost_duration` initializes at `0.0 h` on load/reload and updates every 5 minutes (`+0.5 / +1.0 / +1.5 h/h` during frost risk, pausing between `0…+1.5 °C`, thawing above `+1.5 °C`) on a fixed 0–9 h scale.
 * **HVAC stays ON after pressing Stop:** SAIC enforces a rate limit (typically 3 consecutive remote HVAC commands within a short window). The stop script detects this and warns you in the status field and push notification.
 * **Integration entities not matching:** Verify that your `mg_saic` integration exposes `_air_conditioning`, `_front_defrost`, `_rear_window_defrost`, `_hvac_status`, `_climate`, `_climate_target_temperature`, `_lock`, `_state_of_charge`, `_ancillary_battery_voltage`, `_exterior_temperature`, `_interior_temperature`, `_data_refresh`, `_update_vehicle_data`, and `_last_powered_off` under the same prefix. The dashboard's data-freshness section also uses `_data_freshness`, `_last_update_time`, and `_charging_data_freshness`.
 
