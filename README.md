@@ -31,9 +31,9 @@ Designed to work out of the box with **only a single placeholder (`YOUR_MG_PREFI
   * Cancels active timers, halts running preheat scripts, and shuts down HVAC plus front/rear defrost sequentially with fallback handling.
   * Optional mobile push notifications update a single grouped notification (`tag: mg_smart_preheat`) through stages `(1/3)`, `(2/3)`, and `(3/3)`.
 * **Preheat Energy Tracking & Consumption History**
-  * Tracks HV battery energy used per preheat run (and separately for Cycle 1 and Cycle 2) using `sensor.<prefix>_battery_energy`, automatically skipping measurement when the vehicle is plugged in, unlocked, or moved.
-  * Learns your vehicle's heating rate (`kWh/min`) from valid runs and falls back to an estimated consumption when direct delta measurement is unavailable.
-  * Stores a rolling history in `sensor.mg_preheat_energy_history` and displays last/total energy, a 7-day energy vs. outdoor temperature graph, and a detailed run history table on the dashboard.
+  * Tracks HV battery and grid energy used per preheat run (and separately for Cycle 1 and Cycle 2) using `sensor.<prefix>_battery_energy`, charging state, and learned heating duration—distinguishing battery-sourced (`Akku`), grid-sourced (`Stromnetz` when plugged in), and mixed runs.
+  * Learns your vehicle's heating rate (`kWh/min`) from stationary, unplugged battery runs and falls back to an estimated consumption when plugged in or when driving starts mid-preheat.
+  * Stores a rolling history in `sensor.mg_preheat_energy_history` and displays last/total/battery/grid energy, a 7-day energy vs. outdoor temperature graph, and a detailed run history table on the dashboard.
 
 ---
 
@@ -61,8 +61,10 @@ The package evaluates frost conditions continuously using `sensor.mg_preheat_out
 
 | Mode | Trigger Condition | Lead Time | Actions |
 | :--- | :--- | :--- | :--- |
-| **🔥 Cabin Preheat** *(1 Cycle)* | Heavy-frost and summer thresholds not met | **10 min** | Normal cabin heating at a target selected from the interior temperature; use the vehicle's saved windscreen/footwell airflow setting |
-| **❄️ Heavy Frost** *(2 Cycles)* | `cold_temp <= -2.0 °C` **OR** (`cold_temp <= 0.5 °C` AND `frost_duration >= 4.0 h` AND `humidity >= 85 %`) | **20 min heating** *(22 min lead including buffer)* | Front defrost first, then normal cabin heating at 27 °C |
+| **🌤️ Gentle Heat 1 & 2** *(1 Cycle)* | `cold_temp >= Gentle Heat` threshold (e.g. `≥ 5 °C → 26 °C`, `≥ 10 °C → 23 °C`; highest matching wins) | **10 min** | Moderate cabin heating to the configured Gentle target temp; no defrost switches unless Defrost Mode triggers |
+| **🔥 Boost** *(1 Cycle)* | Below both Gentle Heat thresholds, and heavy-frost / 1-cycle defrost thresholds not met | **10 min** | Maximum cabin heating (`30 °C` if interior `≤ 5 °C`, `27 °C` `≤ 15 °C`, `24 °C` `> 15 °C`; fallback `27 °C`) **without** Front/Rear defrost switches |
+| **❄️ 1-Cycle Defrost** *(1 Cycle)* | `Defrost Mode = Always on` **OR** (`Custom thresholds` AND (`cold_temp < Temp Threshold` OR (`cold_temp < Frost-Assist` AND `frost > Frost Duration`))) | **10 min** | Cabin heating (Gentle or Boost target) + at most **1** defrost switch (`Front` prioritized; `Rear` only if `Front` is off) due to the SAIC 3-command limit |
+| **❄️ Heavy Frost** *(2 Cycles)* | `cold_temp <= -2.0 °C` **OR** (`cold_temp <= 0.5 °C` AND `frost_duration >= 4.0 h` AND `humidity >= 85 %`) | **20 min heating** *(22 min lead including buffer)* | Cycle 1: Front & Rear defrost (if enabled, no target temp command); Cycle 2: cabin heating at `27 °C` |
 | **☀️ Summer Mode** *(1 Cycle)* | `Cycle Mode = Summer` **OR** (`Automatic` AND `cold_temp >= 15.0 °C` configurable) | **10 min** | Turn on HVAC using the vehicle's own saved target temperature (no target override, no defrost, no post-run reset) |
 
 The integration's front-defrost command uses its own fixed defrost setting and ignores the numeric target. Changing the number entity itself sends no remote command; the following HVAC action sends the command using the selected target. A normal heating start does not let Home Assistant choose the air outlets, so configure the desired windscreen/footwell distribution in the vehicle.
@@ -82,6 +84,7 @@ comfort_temp = clamp(round_to_0.5(last_temp + (last_trip_temp - car_temp) * 0.3)
 
 * **Home Assistant** (2024.10+ recommended for Sections dashboard & modern action syntax)
 * **MG SAIC Integration (`mg_saic`)** installed and configured (typically via HACS)
+* **[`apexcharts-card`](https://github.com/RomRider/apexcharts-card)** (via HACS) for the combined dual-Y-axis Energy vs. Outdoor Temp and Outdoor Weather charts
 * A working weather integration (Home Assistant's built-in `weather.forecast_home` works automatically) and/or local outdoor temperature & humidity sensors
 
 ---
