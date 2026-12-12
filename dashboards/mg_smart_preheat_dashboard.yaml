@@ -2,7 +2,67 @@ views:
   - type: sections
     title: MG Preheat
     icon: mdi:car-electric
+    max_columns: 3
     sections:
+      - type: grid
+        column_span: 3
+        cards:
+          - type: markdown
+            content: |-
+              {%- set local_raw = states('sensor.mg_preheat_outdoor_temp') -%}
+              {%- set local_de_raw = states('sensor.mg_vorheizen_aussentemperatur') -%}
+              {%- set local_t = local_raw | float(99) if is_number(local_raw) else (local_de_raw | float(99) if is_number(local_de_raw) else 99) -%}
+              {%- set car_t = states('sensor.YOUR_MG_PREFIX_exterior_temperature') | float(99) -%}
+              {%- set disp_t = local_t if local_t < 90 else (car_t if car_t < 90 else none) -%}
+              {%- set int_raw = states('sensor.YOUR_MG_PREFIX_interior_temperature') -%}
+              {%- set upd_raw = states('sensor.YOUR_MG_PREFIX_last_update_time') -%}
+              {%- set fresh_state = states('sensor.YOUR_MG_PREFIX_data_freshness') -%}
+              {%- set int_obj = states.sensor.YOUR_MG_PREFIX_interior_temperature -%}
+              {%- set upd_ts = as_timestamp(upd_raw, 0) -%}
+              {%- set ref_ts = upd_ts if upd_ts > 0 else (as_timestamp(int_obj.last_updated, 0) if int_obj is not none else 0) -%}
+              {%- set age_s = (as_timestamp(now()) - ref_ts) if ref_ts > 0 else 999999 -%}
+              {%- set int_fresh = is_number(int_raw) and fresh_state not in ['failed', 'cached', 'unavailable', 'unknown'] and age_s >= 0 and age_s <= 5400 -%}
+              {%- set soc_raw = states('sensor.YOUR_MG_PREFIX_state_of_charge') -%}
+              {%- set rng_raw = states('sensor.YOUR_MG_PREFIX_electric_range') -%}
+              {%- set cap = states('sensor.YOUR_MG_PREFIX_total_battery_capacity') | float(41.7) -%}
+              {%- set bat_e_raw = states('sensor.YOUR_MG_PREFIX_battery_energy') -%}
+              {%- set chg_hist = state_attr('sensor.mg_charging_30d_history', 'history') or [] -%}
+              {%- set ns = namespace(km=0.0, kwh=0.0) -%}
+              {%- for item in chg_hist[:14] -%}
+                {%- set ikm = item.get('km', 0) | float(0) -%}
+                {%- set ikwh = item.get('kwh', 0) | float(0) -%}
+                {%- if ikm >= 1 and ikwh > 0 -%}
+                  {%- set ipre_b = item.get('preheat_battery') if (item.get('preheat_battery') is not none) else item.get('preheat') -%}
+                  {%- set ipre_val = (ipre_b | float(0)) if (ipre_b is not none and is_number(ipre_b)) else 0.0 -%}
+                  {%- set idrive = (ikwh - ipre_val) if (ipre_val > 0 and ikwh > ipre_val) else ikwh -%}
+                  {%- set ns.km = ns.km + ikm -%}
+                  {%- set ns.kwh = ns.kwh + idrive -%}
+                {%- endif -%}
+              {%- endfor -%}
+              {%- set avg_kwh100 = ((ns.kwh / ns.km) * 100) if (ns.km >= 5 and ns.kwh > 0) else none -%}
+              {%- set cur_e = (bat_e_raw | float) if is_number(bat_e_raw) else ((cap * (soc_raw | float) / 100) if is_number(soc_raw) else -1) -%}
+              {%- set real_cur = ((cur_e / avg_kwh100) * 100) | round(0) | int if (avg_kwh100 is not none and cur_e >= 0) else none -%}
+              {%- set frost_on = is_state('binary_sensor.mg_preheat_frost_risk', 'on') or is_state('binary_sensor.mg_vorheizen_frostgefahr', 'on') -%}
+              {%- set parts = [] -%}
+              {%- if disp_t is not none -%}
+                {%- set parts = parts + ['🌡️ ' ~ ('%.1f' | format(disp_t)) ~ ' °C'] -%}
+              {%- endif -%}
+              {%- if int_fresh -%}
+                {%- set parts = parts + ['🏠 Cabin ' ~ ('%.1f' | format(int_raw | float)) ~ ' °C'] -%}
+              {%- endif -%}
+              {%- if is_number(soc_raw) -%}
+                {%- set parts = parts + ['🔋 ' ~ (soc_raw | float | round(0) | int) ~ ' %'] -%}
+              {%- endif -%}
+              {%- if is_number(rng_raw) -%}
+                {%- set parts = parts + ['🚗 ' ~ (rng_raw | float | round(0) | int) ~ (' (~' ~ real_cur ~ ')' if real_cur is not none else '') ~ ' km'] -%}
+              {%- endif -%}
+              {%- if frost_on -%}
+                {%- set parts = parts + ['❄️ Frost'] -%}
+              {%- endif -%}
+              {{ parts | join(' · ') }}
+            grid_options:
+              columns: full
+              rows: auto
       - type: grid
         cards:
           - type: heading
@@ -63,20 +123,6 @@ views:
               {%- set local_t = local_raw | float(99) if is_number(local_raw) else (local_de_raw | float(99) if is_number(local_de_raw) else 99) -%}
               {%- set car_t = states('sensor.YOUR_MG_PREFIX_exterior_temperature') | float(99) -%}
               {%- set cold_t = [local_t, car_t] | min -%}
-              {%- set disp_t = local_t if local_t < 90 else (car_t if car_t < 90 else none) -%}
-              {%- set soc_raw = states('sensor.YOUR_MG_PREFIX_state_of_charge') -%}
-              {%- set rng_raw = states('sensor.YOUR_MG_PREFIX_electric_range') -%}
-              {%- set info_parts = [] -%}
-              {%- if disp_t is not none -%}
-                {%- set info_parts = info_parts + ['🌡️ ' ~ ('%.1f' | format(disp_t)) ~ ' °C'] -%}
-              {%- endif -%}
-              {%- if is_number(soc_raw) -%}
-                {%- set info_parts = info_parts + ['🔋 ' ~ (soc_raw | float | round(0) | int) ~ ' %'] -%}
-              {%- endif -%}
-              {%- if is_number(rng_raw) -%}
-                {%- set info_parts = info_parts + ['🚗 ' ~ (rng_raw | float | round(0) | int) ~ ' km'] -%}
-              {%- endif -%}
-              {%- set info_str = (' · ' ~ (info_parts | join(' · '))) if info_parts | length > 0 else '' -%}
               {%- set hum = states('sensor.mg_preheat_outdoor_humidity') | float(0) -%}
               {%- set frost_h = states('sensor.mg_preheat_frost_duration') | float(0) -%}
               {%- set sev_t   = states('input_number.mg_preheat_two_cycle_severe_temp')  | float(-2) -%}
@@ -94,28 +140,59 @@ views:
               {%- set gentle_t   = states('input_number.mg_preheat_gentle_heat_target_temp') | float(26) -%}
               {%- set gentle2_th = states('input_number.mg_preheat_gentle_heat2_outdoor_temp') | float(10) -%}
               {%- set gentle2_t  = states('input_number.mg_preheat_gentle_heat2_target_temp') | float(23) -%}
+              {%- set c1_front   = is_state('input_boolean.mg_preheat_cycle1_front_defrost', 'on') -%}
+              {%- set c1_rear    = is_state('input_boolean.mg_preheat_cycle1_rear_defrost', 'on') -%}
               {%- set def_mode   = states('input_select.mg_preheat_cycle1_defrost_mode') -%}
               {%- set def_t      = states('input_number.mg_preheat_defrost_temp_threshold') | float(-0.5) -%}
               {%- set def_ft     = states('input_number.mg_preheat_defrost_frost_temp_threshold') | float(4.0) -%}
               {%- set def_fh     = states('input_number.mg_preheat_defrost_frost_hours') | float(0.75) -%}
               {%- set defrost    = (not summer) and ((def_mode == 'Always on') or (def_mode == 'Custom thresholds' and ((cold_t < def_t) or (frost_h > def_fh and cold_t < def_ft)))) -%}
-              {%- set lead_min   = 22 if two_cycles else 10 -%}
-              {%- if summer -%}
-                {%- set mode_txt = '☀️ Summer · 10 min (Vehicle target)' -%}
-              {%- elif two_cycles -%}
-                {%- set mode_txt = '❄️ 2 cycles · 20 min heating' -%}
-              {%- elif defrost -%}
-                {%- set mode_txt = '❄️ 1 cycle · 10 min (Defrost)' -%}
-              {%- elif cold_t >= gentle2_th and gentle2_th >= gentle_th -%}
-                {%- set mode_txt = '🌤️ 1 cycle · 10 min (Gentle ' ~ gentle2_t ~ ' °C)' -%}
+              {%- set def_active = (not summer) and (def_mode != 'Off') and (two_cycles or defrost) -%}
+              {%- set will_front = def_active and c1_front -%}
+              {%- set will_rear  = def_active and (c1_rear if two_cycles else ((not c1_front) and c1_rear)) -%}
+              {%- set int_raw = states('sensor.YOUR_MG_PREFIX_interior_temperature') -%}
+              {%- if cold_t >= gentle2_th and gentle2_th >= gentle_th -%}
+                {%- set calc_target = gentle2_t -%}
               {%- elif cold_t >= gentle_th and gentle_th > gentle2_th -%}
-                {%- set mode_txt = '🌤️ 1 cycle · 10 min (Gentle ' ~ gentle_t ~ ' °C)' -%}
+                {%- set calc_target = gentle_t -%}
               {%- elif cold_t >= gentle2_th -%}
-                {%- set mode_txt = '🌤️ 1 cycle · 10 min (Gentle ' ~ gentle2_t ~ ' °C)' -%}
+                {%- set calc_target = gentle2_t -%}
               {%- elif cold_t >= gentle_th -%}
-                {%- set mode_txt = '🌤️ 1 cycle · 10 min (Gentle ' ~ gentle_t ~ ' °C)' -%}
+                {%- set calc_target = gentle_t -%}
+              {%- elif is_number(int_raw) -%}
+                {%- set cabin = int_raw | float -%}
+                {%- set calc_target = 30 if cabin <= 5 else (27 if cabin <= 15 else 24) -%}
               {%- else -%}
-                {%- set mode_txt = '🔥 1 cycle · 10 min (Boost)' -%}
+                {%- set calc_target = 27 -%}
+              {%- endif -%}
+              {%- set max_t = state_attr('number.YOUR_MG_PREFIX_climate_target_temperature', 'max') | float(calc_target) -%}
+              {%- set c1_target = ([calc_target, max_t] | min) | round(0) | int -%}
+              {%- set c2_target = ([27, max_t] | min) | round(0) | int -%}
+              {%- set lead_min   = 22 if two_cycles else 10 -%}
+              {%- set veh_t_raw  = states('number.YOUR_MG_PREFIX_climate_target_temperature') -%}
+              {%- if is_number(veh_t_raw) -%}
+                {%- set vt = veh_t_raw | float -%}
+                {%- set veh_t_str = ((vt | int) if vt == (vt | int) else ('%.1f' | format(vt))) ~ ' °C' -%}
+              {%- else -%}
+                {%- set veh_t_str = 'Vehicle' -%}
+              {%- endif -%}
+              {%- if summer -%}
+                {%- set mode_txt = '☀️ Summer · 10 min · 🎯 ' ~ veh_t_str -%}
+              {%- elif two_cycles -%}
+                {%- set mode_txt = '❄️ 2 cycles · 20 min · 🎯 ' ~ c2_target ~ ' °C' -%}
+              {%- elif defrost -%}
+                {%- set mode_txt = '❄️ 1 cycle · 10 min (Defrost) · 🎯 ' ~ c1_target ~ ' °C' -%}
+              {%- elif cold_t >= gentle2_th or cold_t >= gentle_th -%}
+                {%- set mode_txt = '🌤️ 1 cycle · 10 min (Gentle) · 🎯 ' ~ c1_target ~ ' °C' -%}
+              {%- else -%}
+                {%- set mode_txt = '🔥 1 cycle · 10 min (Boost) · 🎯 ' ~ c1_target ~ ' °C' -%}
+              {%- endif -%}
+              {%- set sym_str = '' -%}
+              {%- if will_front -%}
+                {%- set sym_str = sym_str ~ ' · 🪟 Front' -%}
+              {%- endif -%}
+              {%- if will_rear -%}
+                {%- set sym_str = sym_str ~ ' · ♨️ Rear' -%}
               {%- endif -%}
               {%- set dep_str = states(dep_entity) | string -%}
               {%- if dep_str is string and ':' in dep_str -%}
@@ -129,9 +206,9 @@ views:
                 {%- set end_str = '--:--' -%}
               {%- endif -%}
               {%- if armed -%}
-              ⏰ **Scheduled:** {{ 'Climate' if summer else 'Heat' }} **{{ start_str }} → {{ end_str }}**<br>{{ mode_txt }}{{ info_str }}
+              ⏰ **Scheduled:** {{ 'Climate' if summer else 'Heat' }} **{{ start_str }} → {{ end_str }}**<br>{{ mode_txt }}{{ sym_str }}
               {%- else -%}
-              💤 **Timer off** · Preview **{{ start_str }} → {{ end_str }}**<br>{{ mode_txt }}{{ info_str }}
+              💤 **Timer off** · Preview **{{ start_str }} → {{ end_str }}**<br>{{ mode_txt }}{{ sym_str }}
               {%- endif -%}
             grid_options:
               columns: 12
@@ -450,23 +527,22 @@ views:
             grid_options:
               columns: 6
               rows: 1
-          - type: history-graph
-            title: Frost Risk & Duration (12h)
-            hours_to_show: 12
-            min_y_axis: 0
-            max_y_axis: 9
-            entities:
-              - entity: binary_sensor.mg_preheat_frost_risk
-                name: Frost Risk
-              - entity: sensor.mg_preheat_frost_duration
-                name: Frost Duration (h)
+          # - type: history-graph
+          #   title: Frost Risk & Duration (12h)
+          #   hours_to_show: 12
+          #   min_y_axis: 0
+          #   max_y_axis: 9
+          #   entities:
+          #     - entity: binary_sensor.mg_preheat_frost_risk
+          #       name: Frost Risk
+          #     - entity: sensor.mg_preheat_frost_duration
+          #       name: Frost Duration (h)
 
           - type: custom:apexcharts-card
             header:
               show: true
-              title: Outdoor Weather (12h)
-              show_states: true
-              colorize_states: true
+              title: Outdoor Weather & Frost (12h)
+              show_states: false
             graph_span: 12h
             yaxis:
               - id: temp
@@ -482,6 +558,10 @@ views:
                 apex_config:
                   title:
                     text: "%"
+              - id: risk
+                min: 0
+                max: 1
+                show: false
             series:
               - entity: sensor.mg_preheat_outdoor_temp
                 name: Outdoor Temp
@@ -495,9 +575,20 @@ views:
                 yaxis_id: humidity
                 type: area
                 stroke_width: 1.5
-                opacity: 0.2
+                opacity: 0.18
                 float_precision: 0
                 color: "#6b7280"
+              - entity: binary_sensor.mg_preheat_frost_risk
+                name: Frost Risk
+                yaxis_id: risk
+                type: area
+                curve: stepline
+                stroke_width: 0
+                opacity: 0.2
+                color: "#38bdf8"
+                transform: "return x === 'on' ? 1 : 0;"
+                show:
+                  legend_value: false
             grid_options:
               columns: 12
               rows: auto
