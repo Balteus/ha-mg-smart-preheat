@@ -148,6 +148,7 @@
   "name: Frost Risk Level": "name: Frostgefahr-Stufe",
   "name: Frost Risk": "name: Frostgefahr",
   "name: Frost Counter (0–9h)": "name: Frost-Zählwerk (0–9 Std.)",
+  "name: Frost Counter (h)": "name: Frost-Zählwerk (Std.)",
   "'High'": "'Hoch'",
   "'Medium'": "'Mittel'",
   "'Low'": "'Gering'",

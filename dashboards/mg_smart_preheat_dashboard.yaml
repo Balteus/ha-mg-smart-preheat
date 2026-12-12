@@ -404,9 +404,34 @@ views:
               show_states: false
             graph_span: 7d
             apex_config:
+              chart:
+                height: 280
               grid:
                 padding:
+                  top: -8
                   right: 12
+                  bottom: 24
+              xaxis:
+                tooltip:
+                  enabled: false
+              tooltip:
+                fixed:
+                  enabled: true
+                  position: bottomLeft
+                  offsetX: 8
+                  offsetY: 16
+                custom: >-
+                  EVAL:({ series, dataPointIndex, w }) => {
+                    const ts = w.globals.seriesX.find(s => s && s[dataPointIndex] !== undefined)?.[dataPointIndex];
+                    const t = ts ? new Date(ts).toLocaleString([], { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+                    const c = w.globals.colors;
+                    const fmt = (i, unit) => {
+                      const v = series[i]?.[dataPointIndex];
+                      return (v !== null && v !== undefined) ? `<span style="color:${c[i]}">●</span> <b>${v}${unit}</b>` : '';
+                    };
+                    const parts = [t, fmt(0, ' kWh'), fmt(1, ' °C')].filter(Boolean);
+                    return `<div style="padding:3px 8px;font-size:12px;display:flex;gap:8px;align-items:center">${parts.join(' · ')}</div>`;
+                  }
               plotOptions:
                 bar:
                   columnWidth: "55%"
@@ -572,6 +597,37 @@ views:
               show_states: false
             graph_span: 12h
             cache: false
+            apex_config:
+              chart:
+                height: 290
+              grid:
+                padding:
+                  top: -8
+                  bottom: 24
+              xaxis:
+                tooltip:
+                  enabled: false
+              tooltip:
+                fixed:
+                  enabled: true
+                  position: bottomLeft
+                  offsetX: 8
+                  offsetY: 16
+                custom: >-
+                  EVAL:({ series, dataPointIndex, w }) => {
+                    const ts = w.globals.seriesX[0]?.[dataPointIndex];
+                    const t = ts ? new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+                    const c = w.globals.colors;
+                    const lvls = ['–', 'Low', 'Medium', 'High'];
+                    const fmt = (i, unit) => {
+                      const v = series[i]?.[dataPointIndex];
+                      if (v === null || v === undefined) return '';
+                      const txt = i === 2 ? (lvls[Math.round(v)] || '–') : `${v}${unit}`;
+                      return `<span style="color:${c[i]}">●</span> <b>${txt}</b>`;
+                    };
+                    const parts = [t, fmt(0, ' °C'), fmt(1, ' %'), fmt(2, ''), fmt(3, ' h')].filter(Boolean);
+                    return `<div style="padding:3px 8px;font-size:12px;display:flex;gap:8px;align-items:center">${parts.join(' · ')}</div>`;
+                  }
             yaxis:
               - id: temp
                 min: "|-0.5|"
@@ -590,7 +646,11 @@ views:
                     text: "%"
               - id: risk
                 min: 0
-                max: 1
+                max: 3
+                show: false
+              - id: accu
+                min: 0
+                max: 9
                 show: false
             series:
               - entity: sensor.mg_preheat_outdoor_temp
@@ -650,36 +710,74 @@ views:
                     out.push([ts, cnt > 0 ? Math.round(sum / cnt) : (last !== null ? Math.round(last) : null)]);
                   }
                   return out;
-              - entity: binary_sensor.mg_preheat_frost_risk
-                name: Frost Risk
+              - entity: sensor.mg_preheat_frost_level
+                name: Frost Risk Level
                 yaxis_id: risk
                 type: area
                 curve: stepline
                 stroke_width: 0
-                opacity: 0.2
+                opacity: 0.22
                 color: "#38bdf8"
                 extend_to: false
                 data_generator: |
                   const step = 300000;
                   const t0 = Math.ceil(start.getTime() / step) * step;
                   const t1 = Math.floor(end.getTime() / step) * step;
-                  const url = `history/period/${start.toISOString()}?filter_entity_id=binary_sensor.mg_preheat_frost_risk&end_time=${end.toISOString()}&significant_changes_only=0`;
+                  const url = `history/period/${start.toISOString()}?filter_entity_id=sensor.mg_preheat_frost_level&end_time=${end.toISOString()}&significant_changes_only=0`;
                   const res = await hass.callApi('GET', url);
-                  const pts = (res && res[0]) ? res[0].map(s => [new Date(s.last_changed || s.last_updated).getTime(), s.state === 'on' ? 1 : (s.state === 'off' ? 0 : NaN)]).filter(p => !Number.isNaN(p[1])) : [];
+                  const toNum = (st) => {
+                    const m = String(st || '').toLowerCase();
+                    if (m === 'high' || m === 'hoch') return 3;
+                    if (m === 'medium' || m === 'mittel') return 2;
+                    if (m === 'low' || m === 'gering') return 1;
+                    if (m === 'no risk' || m === 'kein risiko') return 0;
+                    return NaN;
+                  };
+                  const pts = (res && res[0]) ? res[0].map(s => [new Date(s.last_changed || s.last_updated).getTime(), toNum(s.state)]).filter(p => !Number.isNaN(p[1])) : [];
                   const out = [];
                   let idx = 0, last = 0;
                   for (let ts = t0; ts <= t1; ts += step) {
-                    let hasOn = false, seen = false;
+                    let mx = -1;
                     while (idx < pts.length && pts[idx][0] <= ts) {
                       last = pts[idx][1];
-                      if (pts[idx][0] > ts - step) { seen = true; if (pts[idx][1] === 1) hasOn = true; }
+                      if (pts[idx][0] > ts - step && pts[idx][1] > mx) mx = pts[idx][1];
                       idx++;
                     }
-                    out.push([ts, seen ? (hasOn ? 1 : 0) : last]);
+                    out.push([ts, mx >= 0 ? mx : last]);
                   }
                   return out;
                 show:
                   legend_value: false
+              - entity: sensor.mg_preheat_frost_duration
+                name: Frost Counter (h)
+                unit: "h"
+                yaxis_id: accu
+                type: line
+                curve: straight
+                stroke_width: 2
+                stroke_dash: 4
+                float_precision: 1
+                color: "#22d3ee"
+                extend_to: false
+                data_generator: |
+                  const step = 300000;
+                  const t0 = Math.ceil(start.getTime() / step) * step;
+                  const t1 = Math.floor(end.getTime() / step) * step;
+                  const url = `history/period/${start.toISOString()}?filter_entity_id=sensor.mg_preheat_frost_duration&end_time=${end.toISOString()}&significant_changes_only=0`;
+                  const res = await hass.callApi('GET', url);
+                  const pts = (res && res[0]) ? res[0].map(s => [new Date(s.last_changed || s.last_updated).getTime(), parseFloat(s.state)]).filter(p => !Number.isNaN(p[1])) : [];
+                  const out = [];
+                  let idx = 0, last = 0;
+                  for (let ts = t0; ts <= t1; ts += step) {
+                    let sum = 0, cnt = 0;
+                    while (idx < pts.length && pts[idx][0] <= ts) {
+                      last = pts[idx][1];
+                      if (pts[idx][0] > ts - step) { sum += pts[idx][1]; cnt++; }
+                      idx++;
+                    }
+                    out.push([ts, cnt > 0 ? +(sum / cnt).toFixed(1) : +Number(last).toFixed(1)]);
+                  }
+                  return out;
             grid_options:
               columns: 12
               rows: auto
