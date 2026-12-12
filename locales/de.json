@@ -377,5 +377,10 @@
   "| Time | Temp | Consumption |": "| Zeit | Temp | Verbrauch |",
   "'🔌 Grid'": "'🔌 Stromnetz'",
   "'🔋 Battery'": "'🔋 Akku'",
-  "*No preheat runs recorded yet.*": "*Noch keine Vorheizvorgänge aufgezeichnet.*"
+  "*No preheat runs recorded yet.*": "*Noch keine Vorheizvorgänge aufgezeichnet.*",
+  "('Climate' if is_ac else 'Status')": "('Klima' if is_ac else 'Status')",
+  "label': 'Climate'": "label': 'Klima'",
+  "('On' if st == 'on' else 'Off') if is_ac else st": "('Ein' if st == 'on' else 'Aus') if is_ac else st",
+  "'On' if ac == 'on' else 'Off'": "'Ein' if ac == 'on' else 'Aus'",
+  "*No preheat events recorded yet.*": "*Noch keine Vorheiz-Ereignisse aufgezeichnet.*"
 }

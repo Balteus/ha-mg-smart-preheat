@@ -725,6 +725,90 @@ template:
             } %}
             {{ ([entry] + prev)[:50] }}
 
+  - trigger:
+      - trigger: state
+        entity_id:
+          - input_text.mg_preheat_status
+          - switch.YOUR_MG_PREFIX_air_conditioning
+        not_to:
+          - unknown
+          - unavailable
+        id: change
+      - trigger: homeassistant
+        event: start
+        id: init
+      - trigger: event
+        event_type: event_template_reloaded
+        id: init
+    sensor:
+      - name: "MG Preheat Log"
+        unique_id: mg_preheat_log
+        icon: mdi:script-text-outline
+        state: >-
+          {% set prev_s = this.state if (this is defined and this.state is defined and this.state not in ['unknown', 'unavailable', '']) else '' %}
+          {% if trigger.id == 'change' %}
+            {{ now().strftime('%d.%m %H:%M') }}
+          {% else %}
+            {{ prev_s if prev_s != '' else now().strftime('%d.%m %H:%M') }}
+          {% endif %}
+        attributes:
+          entries: >-
+            {% set prev = (this.attributes.get('entries') or []) if (this is defined and this.attributes is defined) else [] %}
+            {% if trigger.id == 'change' and trigger.to_state is not none %}
+              {% set eid = trigger.entity_id %}
+              {% set st = trigger.to_state.state | trim %}
+              {% set last_for_eid = prev | selectattr('eid', 'defined') | selectattr('eid', 'equalto', eid) | list %}
+              {% set prev_raw = last_for_eid[0].raw if (last_for_eid | length) > 0 else none %}
+              {% if st in ['', 'unknown', 'unavailable', 'none'] or prev_raw == st %}
+                {{ prev }}
+              {% else %}
+                {% set is_ac = eid == 'switch.YOUR_MG_PREFIX_air_conditioning' %}
+                {% set entry = {
+                  'eid': eid,
+                  'raw': st,
+                  'date': now().strftime('%d.%m.%Y'),
+                  'time': now().strftime('%H:%M:%S'),
+                  'ico': ('🔥' if st == 'on' else '⏹️') if is_ac else '📋',
+                  'label': ('Climate' if is_ac else 'Status'),
+                  'val': ('On' if st == 'on' else 'Off') if is_ac else st
+                } %}
+                {{ ([entry] + prev)[:30] }}
+              {% endif %}
+            {% elif (prev | length) == 0 %}
+              {% set ac = states('switch.YOUR_MG_PREFIX_air_conditioning') %}
+              {% set pst = states('input_text.mg_preheat_status') | trim %}
+              {% set ns = namespace(seed=[]) %}
+              {% if ac in ['on', 'off'] %}
+                {% set ac_dt = as_local(states.switch.YOUR_MG_PREFIX_air_conditioning.last_changed) if states.switch.YOUR_MG_PREFIX_air_conditioning is not none else now() %}
+                {% set ns.seed = ns.seed + [{
+                  'ts': ac_dt.timestamp(),
+                  'eid': 'switch.YOUR_MG_PREFIX_air_conditioning',
+                  'raw': ac,
+                  'date': ac_dt.strftime('%d.%m.%Y'),
+                  'time': ac_dt.strftime('%H:%M:%S'),
+                  'ico': '🔥' if ac == 'on' else '⏹️',
+                  'label': 'Climate',
+                  'val': 'On' if ac == 'on' else 'Off'
+                }] %}
+              {% endif %}
+              {% if pst not in ['', 'unknown', 'unavailable', 'none'] %}
+                {% set pst_dt = as_local(states.input_text.mg_preheat_status.last_changed) if states.input_text.mg_preheat_status is not none else now() %}
+                {% set ns.seed = ns.seed + [{
+                  'ts': pst_dt.timestamp(),
+                  'eid': 'input_text.mg_preheat_status',
+                  'raw': pst,
+                  'date': pst_dt.strftime('%d.%m.%Y'),
+                  'time': pst_dt.strftime('%H:%M:%S'),
+                  'ico': '📋',
+                  'label': 'Status',
+                  'val': pst
+                }] %}
+              {% endif %}
+              {{ ns.seed | sort(attribute='ts', reverse=true) | list }}
+            {% else %}
+              {{ prev }}
+            {% endif %}
+
 # ==============================================================================
 # Scripts
 # ==============================================================================

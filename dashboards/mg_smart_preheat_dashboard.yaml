@@ -1062,14 +1062,27 @@ views:
                 tap_action:
                   action: navigate
                   navigation_path: /logbook?entity_id=input_text.mg_preheat_status,switch.YOUR_MG_PREFIX_air_conditioning
-          - type: logbook
-            entities:
-              - input_text.mg_preheat_status
-              - switch.YOUR_MG_PREFIX_air_conditioning
-            hours_to_show: 168
+          - type: markdown
+            content: |-
+              {% set entries = state_attr('sensor.mg_preheat_log', 'entries') or [] %}
+              {% if entries | length > 0 %}
+              {% set ns = namespace(cur_day='') %}
+              {% for e in entries[:15] %}
+              {%- if e.date != ns.cur_day %}
+              {%- if not loop.first %}
+
+              {% endif -%}
+              **{{ e.date }}**
+              {% set ns.cur_day = e.date -%}
+              {% endif %}
+              {{ e.ico }} `{{ e.time }}` · **{{ e.label }}:** {{ e.val }}
+              {% endfor %}
+              {% else %}
+              *No preheat events recorded yet.*
+              {% endif %}
             grid_options:
               columns: 12
-              rows: 9
+              rows: auto
 
       # ── Sensors & notification configuration (once-off setup at bottom) ────
       - type: grid
