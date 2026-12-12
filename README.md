@@ -69,6 +69,20 @@ The package evaluates frost conditions continuously using `sensor.mg_preheat_out
 
 The integration's front-defrost command uses its own fixed defrost setting and ignores the numeric target. Changing the number entity itself sends no remote command; the following HVAC action sends the command using the selected target. A normal heating start does not let Home Assistant choose the air outlets, so configure the desired windscreen/footwell distribution in the vehicle.
 
+### Thermal Comfort Physics, Weighted Frost Counter & 12h Forecast
+- **Dew Point & Frost Point (`sensor.mg_preheat_dew_point`, `sensor.mg_preheat_frost_point`):** Calculated natively from active outdoor temperature and humidity (Magnus formula, no extra HACS component required).
+- **Radiation Frost Cooling:** Evaluates `cloud_coverage` / `clear-night` and `wind_speed` from the weather entity (`-2.0 °C` windshield drop on clear calm nights; `-1.0 °C` when clear/breezy) so clear-sky frost at `+2 °C … +4 °C` is detected accurately.
+- **4-Level Frost Risk (`sensor.mg_preheat_frost_level` & Weighted Counter `sensor.mg_preheat_frost_duration`, `0–9 h`):**
+  - **High (`+1.5 h/h`)**: Active sub-zero icing or freezing precipitation — builds rapidly toward heavy-frost 2-cycle threshold.
+  - **Medium (`+1.0 h/h`)**: Damp near-freezing air or clear-night radiation frost — triggers 1-cycle defrost after `0.75 h` and 2-cycle Block B after `4.0 h`.
+  - **Low (`+0.5 h/h`)**: Cool borderline moisture — pre-loads slowly.
+  - **Pause / Thaw (`No risk`)**: Holds accumulated frost between `0 … +1.5 °C` (or brief sensor dropouts/reloads so short interruptions never erase existing ice!), thaws at `-0.5 h/h` (`+1.5 … +3.5 °C`) and `-2.0 h/h` (`> +3.5 °C`).
+- **12h Hourly Forecast (`sensor.mg_preheat_frost_forecast_12h`):** Uses `weather.get_forecasts` (`type: hourly`) every 30 minutes to preview upcoming overnight frost hours and minimum temperature *(informational only; actual morning preheat decisions use real sensors + the weighted counter)*.
+
+### Mobile Swipe Protection & Multi-Day Undo / Defaults
+- **`input_boolean.mg_preheat_edit_mode`:** Off on startup so parameters render as a compact read-only summary (preventing accidental slider drags when scrolling); toggle on to edit sliders, Undo, and Factory Defaults.
+- **`sensor.mg_preheat_settings_history`:** Snapshots every parameter edit (5 s debounce, up to 10 timestamped changes + 14 calendar-day snapshots) without resetting custom values on restart. Use **Undo Last**, **Restore Snapshot / Day**, or **Factory Defaults** directly under the thresholds card.
+
 ### Adaptive Driving Temperature
 15 seconds after the vehicle powers off, the current outdoor temperature is saved in `input_number.mg_preheat_last_trip_temp`. During the next preheat, the post-preheat target temperature is calculated as:
 
@@ -125,16 +139,18 @@ Create the folder `/config/packages/` if it does not exist yet.
 
 ## Configuration (UI Only – Optional)
 
-Scroll to the **⚙️ Configuration (Optional)** card at the bottom of the dashboard. All fields persist across restarts:
+Scroll to the **⚙️ Sensors & Notification (Optional)** card at the very bottom of the dashboard (with a live sensor comparison table directly above the inputs). All fields persist across restarts:
 
 | Helper Entity | Description | Example / Default |
 | :--- | :--- | :--- |
-| `input_text.mg_preheat_temp_sensor` | Custom outdoor temperature sensor (Priority 1) | `sensor.outdoor_temp` *(empty = fallback)* |
-| `input_text.mg_preheat_humidity_sensor` | Custom outdoor humidity sensor (Priority 1) | `sensor.outdoor_humidity` *(empty = fallback)* |
-| `input_text.mg_preheat_weather_entity` | Weather entity used as fallback (Priority 2) | `weather.forecast_home` *(default if empty)* |
+| `input_select.mg_preheat_temp_source` | Temperature source rule *(Custom first / Weather first / Coldest Min / Average)* | `Custom first (Fallback Weather)` *(2-way synced with `ha-mg-smart-charging`)* |
+| `input_select.mg_preheat_humidity_source` | Humidity source rule *(Custom first / Weather first / Highest Max / Average)* | `Custom first (Fallback Weather)` |
+| `input_text.mg_preheat_temp_sensor` | Custom outdoor temperature sensor | `sensor.outdoor_temp` *(empty = fallback)* |
+| `input_text.mg_preheat_humidity_sensor` | Custom outdoor humidity sensor | `sensor.outdoor_humidity` *(empty = fallback)* |
+| `input_text.mg_preheat_weather_entity` | Weather entity used as fallback | `weather.forecast_home` *(default if empty)* |
 | `input_text.mg_preheat_notify_service` | Notification action for status & error alerts | `notify.mobile_app_my_phone` *(empty = disabled)* |
 
-> **Tip:** If you only own a local temperature sensor without humidity, enter only the temperature sensor—humidity will still be pulled automatically from your weather entity.
+> **Tip:** Both sensors remain visible in the **Live Sensor Comparison** table even if you switch `Humidity Source` to `Weather first` (useful when a shaded humidity sensor sticks near 99–100%). When `ha-mg-smart-charging` is also installed, `temp_sensor`, `temp_source`, `weather_entity`, and `notify_service` automatically sync two-way between both modules.
 
 ---
 
