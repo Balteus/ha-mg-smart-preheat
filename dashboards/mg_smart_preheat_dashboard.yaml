@@ -68,21 +68,39 @@ views:
               {%- if fc_avail and fc_h > 0 and fc_min is not none -%}
                 {%- set parts = parts + ['🌙 12h: ' ~ fc_h ~ 'h Frost (min ' ~ ('%.1f' | format(fc_min | float)) ~ '°)'] -%}
               {%- endif -%}
-              {{ parts | join(' · ') }}
+              {%- set st_raw = states('input_text.mg_preheat_status') | trim -%}
+              {%- set st_ok = st_raw not in ['', 'unknown', 'unavailable', 'none'] -%}
+              {%- set start_on = is_state('script.mg_preheat_start', 'on') -%}
+              {%- set start_ts = as_timestamp(states.script.mg_preheat_start.last_changed, 0) if states.script.mg_preheat_start is not none else 0 -%}
+              {%- set st_ts = as_timestamp(states.input_text.mg_preheat_status.last_changed, 0) if states.input_text.mg_preheat_status is not none else 0 -%}
+              {%- set log_entries = state_attr('sensor.mg_preheat_log', 'entries') or [] -%}
+              {%- set st_entries = log_entries | selectattr('eid', 'defined') | selectattr('eid', 'equalto', 'input_text.mg_preheat_status') | list -%}
+              {%- set today_str = now().strftime('%d.%m.%Y') -%}
+              {%- set st_time = '' -%}
+              {%- if (st_entries | length) > 0 and st_entries[0].get('raw', '') == st_raw and st_entries[0].get('time') -%}
+                {%- set ed = st_entries[0].get('date', '') -%}
+                {%- set et = st_entries[0].get('time', '')[:5] -%}
+                {%- set st_time = ' (' ~ (et if ed == today_str else (ed[:6] ~ ' ' ~ et)) ~ ')' -%}
+              {%- endif -%}
+              {%- if start_on and start_ts > st_ts -%}
+                {%- set status_line = '⏳ Waking vehicle / starting preheat…' -%}
+              {%- elif st_ok -%}
+                {%- set status_line = st_raw ~ st_time -%}
+              {%- elif (log_entries | length) > 0 -%}
+                {%- set e0 = log_entries[0] -%}
+                {%- set ed = e0.get('date', '') -%}
+                {%- set et = e0.get('time', '')[:5] -%}
+                {%- set e0_time = (' (' ~ (et if ed == today_str else (ed[:6] ~ ' ' ~ et)) ~ ')') if et else '' -%}
+                {%- set status_line = e0.get('ico', '📋') ~ ' ' ~ e0.get('val', '') ~ e0_time -%}
+              {%- else -%}
+                {%- set status_line = '' -%}
+              {%- endif -%}
+              {{ parts | join(' · ') }}{% if status_line %}<br>{{ status_line }}{% endif %}
             grid_options:
               columns: full
               rows: auto
       - type: grid
         cards:
-          - type: heading
-            heading: 🚗 Quick Control
-          - type: markdown
-            content: >-
-              {% set st = states('input_text.mg_preheat_status') %}
-              {% set start_on = is_state('script.mg_preheat_start', 'on') %}
-              {% set start_ts = as_timestamp(states.script.mg_preheat_start.last_changed, 0) if states.script.mg_preheat_start is not none else 0 %}
-              {% set st_ts = as_timestamp(states.input_text.mg_preheat_status.last_changed, 0) if states.input_text.mg_preheat_status is not none else 0 %}
-              **Status:** {{ '⏳ Waking vehicle / starting preheat…' if (start_on and start_ts > st_ts) else st }}
           - type: tile
             entity: script.mg_preheat_start
             name: Preheat Now
