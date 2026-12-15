@@ -4,6 +4,14 @@ A self-contained **Home Assistant Package** and **Sections Dashboard** for intel
 
 Designed to work out of the box with **only a single placeholder (`YOUR_MG_PREFIX`)**—all local weather sensors and mobile notifications are configured directly in the Home Assistant UI without editing YAML.
 
+> [!TIP]
+> **Central Installation (Recommended):** You can install and automatically keep **MG Smart Preheat**, **[MG Smart Charging](https://github.com/Balteus/ha-mg-smart-charging)**, and the combined **MG Cockpit** dashboard up to date from one place using the **[HA MG Smart Suite](https://github.com/Balteus/ha-mg-smart-suite)** Home Assistant Add-on.
+
+## Related Projects
+
+* **[HA MG Smart Suite](https://github.com/Balteus/ha-mg-smart-suite)** *(Recommended)* – Central Home Assistant OS / Supervised Add-on for one-click installation, configuration, and automatic updates of **MG Smart Preheat**, **MG Smart Charging**, and the combined 5-tab **MG Cockpit** dashboard.
+* **[HA MG Smart Charging](https://github.com/Balteus/ha-mg-smart-charging)** – Configurable charge limit (20%–100%), automatic SoC cutoff, AC charging power learning, and daily/monthly consumption analytics (automatically syncs weather/notification settings and separates battery- vs. grid-sourced preheat energy when used together).
+
 ---
 
 ## Key Features
@@ -106,7 +114,19 @@ comfort_temp = clamp(round_to_0.5(last_temp + (last_trip_temp - car_temp) * 0.3)
 
 ## Installation
 
-### 1. Find Your MG Entity Prefix
+### Option 1: Central Installation via HA MG Smart Suite (Recommended)
+
+If you run **Home Assistant OS** or **Home Assistant Supervised**, the easiest way to install and automatically update **MG Smart Preheat** (optionally alongside **[MG Smart Charging](https://github.com/Balteus/ha-mg-smart-charging)** and the combined **MG Cockpit** dashboard) is centrally via the **[HA MG Smart Suite](https://github.com/Balteus/ha-mg-smart-suite)** Add-on:
+
+1. Open **[HA MG Smart Suite](https://github.com/Balteus/ha-mg-smart-suite)** and add the Add-on repository to Home Assistant.
+2. Install **MG Smart Suite**, choose your language (`en` / `de`) and desired modules (`enable_charging`, `enable_preheat`, `enable_cockpit`), and start the add-on.
+3. Enable **Auto update** so future updates to all selected modules are applied automatically.
+
+---
+
+### Option 2: Standalone / Manual Installation (Container, Core, or Custom Setup)
+
+#### 1. Find Your MG Entity Prefix
 In Home Assistant, go to **Developer Tools → States** and search for `_air_conditioning`.  
 Example: If your entity is `switch.mg_mg4_ev_urban_air_conditioning`, your prefix is:
 
@@ -114,7 +134,7 @@ Example: If your entity is `switch.mg_mg4_ev_urban_air_conditioning`, your prefi
 mg_mg4_ev_urban
 ```
 
-### 2. Enable Home Assistant Packages
+#### 2. Enable Home Assistant Packages
 Add the `packages` line under `homeassistant:` in your `/config/configuration.yaml` (if `homeassistant:` already exists, add `packages:` inside the existing block):
 
 ```yaml
@@ -124,13 +144,13 @@ homeassistant:
 
 Create the folder `/config/packages/` if it does not exist yet.
 
-### 3. Install the Package
+#### 3. Install the Package
 1. Download `packages/mg_smart_preheat.yaml` from this repository.
 2. Replace every occurrence of **`YOUR_MG_PREFIX`** with your actual prefix (e.g. `mg_mg4_ev_urban`).
 3. Copy the file to `/config/packages/mg_smart_preheat.yaml`.
 4. Go to **Developer Tools → YAML → Check Configuration** and **Restart Home Assistant**.
 
-### 4. Add the Dashboard
+#### 4. Add the Dashboard
 1. Download `dashboards/mg_smart_preheat_dashboard.yaml` and replace every occurrence of **`YOUR_MG_PREFIX`** with your prefix.
 2. In Home Assistant, go to **Settings → Dashboards → Add Dashboard → New dashboard from scratch** (e.g. *MG Smart Preheat*).
 3. Open the new dashboard, click the **Edit (pencil) icon → `⋮` → Raw configuration editor**.
